@@ -1,13 +1,17 @@
 {
   "name": "casa-studio-ai",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:all": "npm run typecheck && npm run test && npm run test:e2e",
+    "lint": "oxlint"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -39,5 +43,6 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "description": "CASA STUDIO AI — planejamento residencial com planta 2D e 3D sincronizados (Fase 1 / MVP), 100% local."
 }

@@ -89,7 +89,11 @@ export const inputCls = 'h-8 w-full rounded-md border border-border bg-panel px-
 
 export function TextInput({ value, onCommit, disabled, testId, placeholder }: { value: string; onCommit: (v: string) => void; disabled?: boolean; testId?: string; placeholder?: string }) {
   const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value])
+  const dirty = useRef(false)
+  useEffect(() => {
+    setV(value)
+    dirty.current = false
+  }, [value])
   return (
     <input
       data-testid={testId}
@@ -97,8 +101,14 @@ export function TextInput({ value, onCommit, disabled, testId, placeholder }: { 
       value={v}
       disabled={disabled}
       placeholder={placeholder}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={() => v !== value && onCommit(v)}
+      onChange={(e) => {
+        dirty.current = true
+        setV(e.target.value)
+      }}
+      onBlur={() => {
+        if (dirty.current && v !== value) onCommit(v)
+        dirty.current = false
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
         if (e.key === 'Escape') setV(value)
@@ -134,18 +144,22 @@ export function LengthInput({
   const fmt = (m: number) => toUnit(m, unit).toFixed(UNIT_DECIMALS[unit] + 1).replace(/0$/, '').replace('.', ',')
   const [text, setText] = useState(fmt(meters))
   const [err, setErr] = useState(false)
+  const dirty = useRef(false)
   useEffect(() => {
     setText(fmt(meters))
     setErr(false)
+    dirty.current = false
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meters, unit])
   const commit = () => {
+    if (!dirty.current) return
     const n = parseNumber(text)
     if (n === null) return (setErr(true), undefined)
     const m = fromUnit(n, unit)
     const lo = allowNegative ? -max : min
     if (m < lo || m > max) return (setErr(true), undefined)
     setErr(false)
+    dirty.current = false
     if (Math.abs(m - meters) > 1e-7) onCommit(m)
   }
   return (
@@ -156,11 +170,20 @@ export function LengthInput({
         className={cn(inputCls, 'pr-9', err && 'border-danger')}
         value={text}
         disabled={disabled}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          dirty.current = true
+          setText(e.target.value)
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
-          if (e.key === 'Escape') setText(fmt(meters))
+          if (e.key === 'Enter') {
+            commit()
+            if (!dirty.current) (e.target as HTMLInputElement).blur()
+          }
+          if (e.key === 'Escape') {
+            dirty.current = false
+            setText(fmt(meters))
+          }
           e.stopPropagation()
         }}
         aria-invalid={err}
@@ -172,8 +195,14 @@ export function LengthInput({
 
 export function NumberInput({ value, onCommit, disabled, step = 1, suffix, testId, min, max }: { value: number; onCommit: (n: number) => void; disabled?: boolean; step?: number; suffix?: string; testId?: string; min?: number; max?: number }) {
   const [text, setText] = useState(String(value).replace('.', ','))
-  useEffect(() => setText(String(Math.round(value * 1000) / 1000).replace('.', ',')), [value])
+  const dirty = useRef(false)
+  useEffect(() => {
+    setText(String(Math.round(value * 1000) / 1000).replace('.', ','))
+    dirty.current = false
+  }, [value])
   const commit = () => {
+    if (!dirty.current) return
+    dirty.current = false
     let n = parseNumber(text)
     if (n === null) return setText(String(value).replace('.', ','))
     if (min !== undefined) n = Math.max(min, n)
@@ -189,10 +218,16 @@ export function NumberInput({ value, onCommit, disabled, step = 1, suffix, testI
         value={text}
         step={step}
         disabled={disabled}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          dirty.current = true
+          setText(e.target.value)
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
+          if (e.key === 'Enter') {
+            commit()
+            ;(e.target as HTMLInputElement).blur()
+          }
           e.stopPropagation()
         }}
       />

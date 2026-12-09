@@ -3,6 +3,8 @@ import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  // caminhos relativos: a pasta dist/ pode ser servida de qualquer diretório
+  base: './',
   plugins: [react(), tailwindcss()],
   build: {
     chunkSizeWarningLimit: 2000,
