@@ -640,7 +640,7 @@ export function Editor2D() {
               selectedOpeningIds={selIds}
               listening={tool === 'select'}
               draggable={tool === 'select' && !panning && structureEditable && !w.locked && selIds.has(w.id)}
-              openingDraggable={(o) => tool === 'select' && !panning && structureEditable && !o.locked && (!touchMode || selIds.has(o.id))}
+              openingDraggable={(o) => tool === 'select' && !panning && isEditable(project, { type: 'opening', id: o.id }) && (!touchMode || selIds.has(o.id))}
               onSelect={(e) => selectRef({ type: 'wall', id: w.id }, e)}
               onSelectOpening={(o, e) => selectRef({ type: 'opening', id: o.id }, e)}
               onTouchSelect={touchTarget({ type: 'wall', id: w.id })}
