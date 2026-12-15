@@ -310,7 +310,7 @@ export function Dialog({ open, onClose, title, children, width = 560, testId }: 
   }, [open, onClose])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-2 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
         tabIndex={-1}
@@ -318,7 +318,7 @@ export function Dialog({ open, onClose, title, children, width = 560, testId }: 
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        className="fade-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-xl border border-border bg-panel shadow-2xl outline-none"
+        className="fade-in flex max-h-[92dvh] sm:max-h-[88vh] w-full flex-col overflow-hidden rounded-xl border border-border bg-panel shadow-2xl outline-none"
         style={{ maxWidth: width }}
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">

@@ -38,6 +38,9 @@ interface UIState {
   toasts: Toast[]
   contextMenu: ContextMenuState | null
   dialog: null | 'projects' | 'settings' | 'help' | 'newProject'
+  /** Celular: folha aberta (biblioteca/painel esquerdo, propriedades ou menu). */
+  mobileSheet: null | 'library' | 'properties' | 'menu'
+  setMobileSheet: (s: UIState['mobileSheet']) => void
   setTool: (t: Tool) => void
   startOpeningTool: (k: OpeningKind) => void
   select: (refs: EntityRef[]) => void
@@ -120,6 +123,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
   openContextMenu: (s) => set({ contextMenu: s }),
   setDialog: (d) => set({ dialog: d }),
+  mobileSheet: null,
+  setMobileSheet: (m) => set({ mobileSheet: m }),
   setWallToolPartition: (b) => set({ wallToolPartition: b }),
 }))
 

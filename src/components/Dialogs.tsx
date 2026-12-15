@@ -28,15 +28,15 @@ export function ProjectsDialog() {
   return (
     <Dialog open={open} onClose={close} title="Projetos" width={720} testId="projects-dialog">
       <div className="mb-3 flex gap-2">
-        <Button variant="accent" onClick={() => setDialog('newProject')}>
+        <Button variant="accent" className="shrink-0" onClick={() => setDialog('newProject')}>
           Novo projeto
         </Button>
         <p className="self-center text-[12px] text-muted">Os projetos ficam salvos neste navegador e são recuperados ao reabrir a aplicação.</p>
       </div>
       <div className="flex flex-col divide-y divide-border rounded-lg border border-border">
         {rows.map((r) => (
-          <div key={r.id} className={cn('flex items-center gap-2 px-3 py-2', current?.id === r.id && 'bg-accent/5')} data-testid="project-row">
-            <div className="min-w-0 flex-1">
+          <div key={r.id} className={cn('flex flex-wrap items-center gap-2 px-3 py-2', current?.id === r.id && 'bg-accent/5')} data-testid="project-row">
+            <div className="min-w-0 flex-1 max-sm:basis-full">
               {renaming?.id === r.id ? (
                 <input
                   autoFocus
@@ -288,7 +288,7 @@ export function Toasts() {
   const toasts = useUIStore((s) => s.toasts)
   const dismiss = useUIStore((s) => s.dismissToast)
   return (
-    <div className="pointer-events-none fixed bottom-12 right-4 z-[200] flex w-[360px] flex-col gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-12 right-4 z-[200] flex w-[360px] flex-col gap-2 max-md:inset-x-3 max-md:bottom-auto max-md:top-[calc(env(safe-area-inset-top)+64px)] max-md:w-auto" aria-live="polite">
       {toasts.map((t) => (
         <div
           key={t.id}

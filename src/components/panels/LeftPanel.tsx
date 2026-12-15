@@ -42,10 +42,48 @@ const TABS: { id: LeftTab; label: string; icon: React.ReactNode }[] = [
   { id: 'fotos', label: 'Fotografias de referência', icon: <ImageIcon size={16} /> },
 ]
 
-export function LeftPanel() {
+export function LeftPanel({ variant = 'side' }: { variant?: 'side' | 'sheet' }) {
   const tab = useUIStore((s) => s.leftTab)
   const setTab = useUIStore((s) => s.setLeftTab)
   const width = useUIStore((s) => s.leftWidth)
+  const body = (
+    <>
+      {tab === 'ambientes' && <RoomsTab />}
+      {tab === 'paredes' && <WallsTab />}
+      {tab === 'portas' && <OpeningsTab kind="door" />}
+      {tab === 'janelas' && <OpeningsTab kind="window" />}
+      {tab === 'moveis' && <LibraryTab groups={['sala', 'cozinha', 'quarto', 'banheiro', 'estrutural', 'utilidades']} filterKind={(c) => c.kind !== 'appliance' && c.kind !== 'lighting'} />}
+      {tab === 'eletro' && <LibraryTab groups={['cozinha', 'sala', 'quarto', 'banheiro', 'eletro']} filterKind={(c) => c.kind === 'appliance'} />}
+      {tab === 'iluminacao' && <LibraryTab groups={['iluminacao']} filterKind={(c) => c.kind === 'lighting'} />}
+      {tab === 'materiais' && <MaterialsTab />}
+      {tab === 'fotos' && <PhotosTab />}
+    </>
+  )
+  if (variant === 'sheet') {
+    // Celular: categorias em uma faixa rolável horizontal, conteúdo em largura total.
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="left-panel">
+        <nav className="scroll-thin flex shrink-0 gap-1.5 overflow-x-auto border-b border-border px-3 pb-2" aria-label="Categorias">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              data-testid={`tab-${t.id}`}
+              aria-pressed={tab === t.id}
+              className={cn(
+                'flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium',
+                tab === t.id ? 'border-accent/40 bg-accent/15 text-accent' : 'border-border bg-panel-2 text-fg',
+              )}
+            >
+              {t.icon}
+              {t.id === 'fotos' ? 'Fotos' : t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">{body}</div>
+      </div>
+    )
+  }
   return (
     <aside className="flex shrink-0 border-r border-border bg-panel" style={{ width }} data-testid="left-panel">
       <nav className="flex w-11 shrink-0 flex-col items-center gap-1 border-r border-border py-2" aria-label="Categorias">
@@ -59,15 +97,7 @@ export function LeftPanel() {
       </nav>
       <div className="scroll-thin min-w-0 flex-1 overflow-y-auto">
         <div className="sticky top-0 z-10 border-b border-border bg-panel px-3 py-2 text-[13px] font-semibold">{TABS.find((t) => t.id === tab)?.label}</div>
-        {tab === 'ambientes' && <RoomsTab />}
-        {tab === 'paredes' && <WallsTab />}
-        {tab === 'portas' && <OpeningsTab kind="door" />}
-        {tab === 'janelas' && <OpeningsTab kind="window" />}
-        {tab === 'moveis' && <LibraryTab groups={['sala', 'cozinha', 'quarto', 'banheiro', 'estrutural', 'utilidades']} filterKind={(c) => c.kind !== 'appliance' && c.kind !== 'lighting'} />}
-        {tab === 'eletro' && <LibraryTab groups={['cozinha', 'sala', 'quarto', 'banheiro', 'eletro']} filterKind={(c) => c.kind === 'appliance'} />}
-        {tab === 'iluminacao' && <LibraryTab groups={['iluminacao']} filterKind={(c) => c.kind === 'lighting'} />}
-        {tab === 'materiais' && <MaterialsTab />}
-        {tab === 'fotos' && <PhotosTab />}
+        {body}
       </div>
     </aside>
   )
@@ -268,6 +298,8 @@ export function addCatalogItem(entry: CatalogEntry, overrides: Partial<Project['
   useProjectStore.getState().apply((p) => addItem(p, it))
   useUIStore.getState().select([{ type: 'item', id: it.id }])
   useUIStore.getState().toast(`"${it.name}" adicionado como item planejado.`, 'sucesso')
+  // No celular, fecha a folha para mostrar o item na planta.
+  if (useUIStore.getState().mobileSheet === 'library') useUIStore.getState().setMobileSheet(null)
   return it
 }
 

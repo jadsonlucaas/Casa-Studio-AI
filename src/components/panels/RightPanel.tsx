@@ -51,7 +51,7 @@ import {
 import { Badge, Button, ColorInput, Field, LengthInput, NumberInput, Section, Select, TextInput, Toggle, Tip } from '../ui/primitives'
 import { finishFrom } from '../../domain/materials'
 
-export function RightPanel() {
+export function RightPanel({ variant = 'side' }: { variant?: 'side' | 'sheet' }) {
   const project = useProjectStore((s) => s.project)!
   const selection = useUIStore((s) => s.selection)
   const width = useUIStore((s) => s.rightWidth)
@@ -95,6 +95,13 @@ export function RightPanel() {
     }
     return null
   })()
+  if (variant === 'sheet') {
+    return (
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4" data-testid="right-panel">
+        {content}
+      </div>
+    )
+  }
   return (
     <aside className="scroll-thin shrink-0 overflow-y-auto border-l border-border bg-panel" style={{ width }} data-testid="right-panel">
       <div className="sticky top-0 z-10 border-b border-border bg-panel px-3 py-2 text-[13px] font-semibold">Propriedades</div>

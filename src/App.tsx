@@ -12,7 +12,9 @@ import { usePrefsStore, useUIStore } from './store/uiStore'
 import { bootstrap } from './store/projectActions'
 import { deleteSelection, duplicateSelection, nudgeSelection, rotateSelection, toggleLockSelection } from './store/hooks'
 import { MousePointer2, Hand, PenLine, Ruler, Square, DoorOpen, AppWindow, Maximize, Image as ImageIcon } from 'lucide-react'
-import { IconButton } from './components/ui/primitives'
+import { IconButton, cn } from './components/ui/primitives'
+import { useIsMobile } from './hooks/useIsMobile'
+import { MobileNav, MobileSelectionBar, MobileSheets, MobileTopBar } from './components/mobile/MobileShell'
 
 // Carregamento sob demanda do motor 3D (Three.js)
 const Viewer3D = lazy(() => import('./components/viewer3d/Viewer3D').then((m) => ({ default: m.Viewer3D })))
@@ -33,6 +35,7 @@ export default function App() {
   }, [])
 
   useShortcuts()
+  const mobile = useIsMobile()
 
   if (error)
     return (
@@ -51,6 +54,31 @@ export default function App() {
       </div>
     )
 
+  const dialogs = (
+    <>
+      <ProjectsDialog />
+      <NewProjectDialog />
+      <SettingsDialog />
+      <HelpDialog />
+      <ConfirmDialog />
+      <ContextMenu />
+      <Toasts />
+    </>
+  )
+
+  if (mobile)
+    return (
+      <div className="flex h-full flex-col" data-testid="app-ready" data-layout="mobile">
+        <MobileTopBar />
+        <div className="relative flex min-h-0 flex-1">
+          <Workspace mobile />
+        </div>
+        <MobileNav />
+        <MobileSheets />
+        {dialogs}
+      </div>
+    )
+
   return (
     <div className="flex h-full flex-col" data-testid="app-ready">
       <TopBar />
@@ -62,19 +90,15 @@ export default function App() {
         <RightPanel />
       </div>
       <StatusBar />
-      <ProjectsDialog />
-      <NewProjectDialog />
-      <SettingsDialog />
-      <HelpDialog />
-      <ConfirmDialog />
-      <ContextMenu />
-      <Toasts />
+      {dialogs}
     </div>
   )
 }
 
-function Workspace() {
-  const mode = useUIStore((s) => s.viewMode)
+function Workspace({ mobile = false }: { mobile?: boolean }) {
+  const stored = useUIStore((s) => s.viewMode)
+  // No celular não há tela dividida: mostra a planta ou o 3D em tela cheia.
+  const mode = mobile && stored === 'split' ? '2d' : stored
   const ratio = useUIStore((s) => s.splitRatio)
   const setRatio = useUIStore((s) => s.setSplitRatio)
   const ref = useRef<HTMLDivElement>(null)
@@ -83,7 +107,8 @@ function Workspace() {
       {mode !== '3d' && (
         <div className="relative min-w-0" style={{ width: mode === 'split' ? `${ratio * 100}%` : '100%' }}>
           <Editor2D />
-          <ToolPalette />
+          {mobile && <MobileSelectionBar />}
+          <ToolPalette mobile={mobile} />
         </div>
       )}
       {mode === 'split' && (
@@ -124,7 +149,7 @@ function Workspace() {
   )
 }
 
-function ToolPalette() {
+function ToolPalette({ mobile = false }: { mobile?: boolean }) {
   const tool = useUIStore((s) => s.tool)
   const setTool = useUIStore((s) => s.setTool)
   const start = useUIStore((s) => s.startOpeningTool)
@@ -132,7 +157,13 @@ function ToolPalette() {
   const photos = useUIStore((s) => s.photosPanelOpen)
   const locked = useProjectStore((s) => s.project?.settings.structureLocked)
   return (
-    <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-border bg-panel/95 p-1 shadow-lg backdrop-blur" data-testid="tool-palette">
+    <div
+      className={cn(
+        'absolute z-20 flex items-center gap-0.5 rounded-xl border border-border bg-panel/95 p-1 shadow-lg backdrop-blur',
+        mobile ? 'bottom-2 left-2 right-2 overflow-x-auto [scrollbar-width:none] [&_button]:h-11 [&_button]:w-11 [&_button]:shrink-0' : 'bottom-3 left-1/2 -translate-x-1/2',
+      )}
+      data-testid="tool-palette"
+    >
       <IconButton side="top" label="Selecionar e mover" shortcut="V" icon={<MousePointer2 size={16} />} active={tool === 'select'} onClick={() => setTool('select')} data-testid="tool-select" />
       <IconButton side="top" label="Panorâmica" shortcut="H" icon={<Hand size={16} />} active={tool === 'pan'} onClick={() => setTool('pan')} data-testid="tool-pan" />
       <IconButton side="top" label="Desenhar parede" shortcut="W" icon={<PenLine size={16} />} active={tool === 'wall'} disabled={locked} onClick={() => setTool('wall')} data-testid="palette-wall" />
