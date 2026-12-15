@@ -105,3 +105,16 @@ test('o que é salvo no notebook aparece no celular', async ({ browser }) => {
   await notebook.close()
   await phone.close()
 })
+
+test('digitar e-mail e senha não tira o foco do campo', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('btn-sync').click()
+  await page.getByTestId('sync-mode-create').click()
+  await page.getByTestId('sync-email-input').click()
+  await page.keyboard.type('alguem@exemplo.com')
+  await page.getByTestId('sync-password-input').click()
+  await page.keyboard.type('segredo123')
+  await expect(page.getByTestId('sync-email-input')).toHaveValue('alguem@exemplo.com')
+  await expect(page.getByTestId('sync-password-input')).toHaveValue('segredo123')
+  await expect(page.getByTestId('sync-password-input')).toBeFocused()
+})

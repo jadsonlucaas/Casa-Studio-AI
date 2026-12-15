@@ -295,19 +295,25 @@ export function ColorInput({ value, onChange, disabled, testId }: { value: strin
 
 export function Dialog({ open, onClose, title, children, width = 560, testId }: { open: boolean; onClose: () => void; title: string; children: ReactNode; width?: number; testId?: string }) {
   const ref = useRef<HTMLDivElement>(null)
+  // onClose costuma ser uma função nova a cada renderização; guardá-la numa ref evita que o
+  // efeito rode de novo a cada tecla digitada e devolva o foco à janela (tirando-o do campo).
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
   useEffect(() => {
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
     ref.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
       prev?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-2 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

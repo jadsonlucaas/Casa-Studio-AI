@@ -143,12 +143,17 @@ export function MobileNav() {
 /** Folha inferior com fundo escurecido; fecha ao tocar fora, no X ou com Esc. */
 function Sheet({ title, onClose, children, testId, tall = true }: { title: string; onClose: () => void; children: ReactNode; testId: string; tall?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  // Ref para onClose: o foco só vai para a folha ao abrir, não a cada renderização (senão sai do campo em edição).
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
   useEffect(() => {
     ref.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCloseRef.current()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [])
   return (
     <div className="fixed inset-0 z-[90] flex flex-col justify-end bg-black/35" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
