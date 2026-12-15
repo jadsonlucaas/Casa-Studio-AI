@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
@@ -12,12 +12,16 @@ import { makeMaterial, disposeTextures } from './materials3d'
 import { ItemMesh } from './ItemMesh'
 import { updateItem, isEditable } from '../../domain/operations'
 import { Button, Tip } from '../ui/primitives'
+import { WalkPad, type WalkInput } from '../mobile/WalkPad'
+import { walkStep } from '../../domain/walk'
+import { useIsMobile } from '../../hooks/useIsMobile'
 
 declare global {
   interface Window {
     __CASA_3D__?: {
       getObject: (name: string) => { x: number; y: number; z: number; rotY: number; size: [number, number, number] } | null
       count: (prefix: string) => number
+      camera: () => { x: number; y: number; z: number; tx: number; ty: number; tz: number } | null
     }
   }
 }
@@ -27,27 +31,33 @@ export function Viewer3D() {
   const cam = useCameraStore()
   const dark = usePrefsStore((s) => s.theme) === 'escuro'
   const [hover, setHover] = useState(false)
+  // Controle de toque para caminhar: só no layout de celular ou em telas de toque (no notebook nada muda)
+  const mobile = useIsMobile()
+  const coarse = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches, [])
+  const touchWalk = (mobile || coarse) && cam.preset === 'interna'
+  const walkInput = useRef<WalkInput>({ x: 0, y: 0 })
 
   return (
     <div className="relative h-full w-full" data-testid="viewer-3d" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <Canvas shadows={cam.shadows ? { type: THREE.PCFShadowMap } : false} dpr={[1, 2]} gl={{ antialias: true, preserveDrawingBuffer: true }} onPointerMissed={() => useUIStore.getState().clearSelection()}>
         <color attach="background" args={[dark ? '#14181c' : '#e9edf0']} />
         <Suspense fallback={null}>
-          <Scene project={project} keyboardActive={hover} />
+          <Scene project={project} keyboardActive={hover} walkInput={walkInput} />
         </Suspense>
       </Canvas>
-      <CameraToolbar />
+      <CameraToolbar touch={mobile || coarse} />
+      {touchWalk && <WalkPad input={walkInput} />}
     </div>
   )
 }
 
-function CameraToolbar() {
+function CameraToolbar({ touch = false }: { touch?: boolean }) {
   const cam = useCameraStore()
   const presets: { id: CameraPreset; label: string; icon: React.ReactNode }[] = [
     { id: 'perspectiva', label: 'Perspectiva', icon: <Rotate3d size={14} /> },
     { id: 'superior', label: 'Vista superior', icon: <ArrowDownToLine size={14} /> },
     { id: 'isometrica', label: 'Isométrica', icon: <Box size={14} /> },
-    { id: 'interna', label: 'Perspectiva interna (setas para andar)', icon: <PersonStanding size={14} /> },
+    { id: 'interna', label: touch ? 'Perspectiva interna (controle na tela para andar)' : 'Perspectiva interna (setas para andar)', icon: <PersonStanding size={14} /> },
   ]
   return (
     <div className="absolute left-2 top-2 flex flex-wrap gap-1 rounded-lg border border-border bg-panel/90 p-1 shadow backdrop-blur" data-testid="camera-toolbar">
@@ -91,7 +101,7 @@ function projectBounds(p: Project) {
   return { cx: (b.minX + b.maxX) / 2, cz: (b.minY + b.maxY) / 2, size: Math.max(b.maxX - b.minX, b.maxY - b.minY, 2) }
 }
 
-function Scene({ project, keyboardActive }: { project: Project; keyboardActive: boolean }) {
+function Scene({ project, keyboardActive, walkInput }: { project: Project; keyboardActive: boolean; walkInput: React.MutableRefObject<WalkInput> }) {
   const cam = useCameraStore()
   const controls = useRef<OrbitControlsImpl>(null)
   const [dragging, setDragging] = useState(false)
@@ -118,6 +128,12 @@ function Scene({ project, keyboardActive }: { project: Project; keyboardActive: 
           if (o.name.startsWith(prefix)) n++
         })
         return n
+      },
+      camera: () => {
+        const c = controls.current
+        if (!c) return null
+        const p = c.object.position
+        return { x: p.x, y: p.y, z: p.z, tx: c.target.x, ty: c.target.y, tz: c.target.z }
       },
     }
   }, [scene])
@@ -192,6 +208,32 @@ function Scene({ project, keyboardActive }: { project: Project; keyboardActive: 
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [keyboardActive, cam.preset])
+
+  // Caminhada por toque (perspectiva interna): andar para frente/trás e virar, sem atravessar paredes
+  useFrame((_, delta) => {
+    const inp = walkInput.current
+    const c = controls.current
+    if (!c || cam.preset !== 'interna' || (!inp.x && !inp.y)) return
+    const dt = Math.min(delta, 0.1)
+    const pos = c.object.position
+    if (inp.x) {
+      const off = new THREE.Vector3().subVectors(c.target, pos)
+      off.applyAxisAngle(new THREE.Vector3(0, 1, 0), -inp.x * 1.4 * dt)
+      c.target.copy(pos).add(off)
+    }
+    if (inp.y) {
+      const dir = new THREE.Vector3().subVectors(c.target, pos)
+      dir.y = 0
+      if (dir.lengthSq() > 1e-8) {
+        dir.normalize().multiplyScalar(inp.y * 1.2 * dt)
+        const next = walkStep(project, { x: pos.x, y: pos.z }, { x: pos.x + dir.x, y: pos.z + dir.z })
+        const mv = new THREE.Vector3(next.x - pos.x, 0, next.y - pos.z)
+        pos.add(mv)
+        c.target.add(mv)
+      }
+    }
+    c.update()
+  })
 
   const isoZoom = 600 / Math.max(4, bounds.size * 1.6)
 
