@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Project } from '../domain/schema'
-import { saveProject } from '../persistence/db'
+import { activeSpace, saveProject } from '../persistence/db'
+import { clearJournal, writeJournal } from '../persistence/journal'
 
 /** Fonte ÚNICA de dados do projeto, compartilhada pelo editor 2D e pelo 3D. */
 export type SaveState = 'salvo' | 'pendente' | 'salvando' | 'erro'
@@ -9,13 +10,15 @@ const HISTORY_LIMIT = 150
 
 interface ProjectState {
   project: Project | null
+  /** Versão local (no banco) em que o projeto aberto se baseia; detecta alterações de outra origem. */
+  localVersion: number | null
   past: Project[]
   future: Project[]
   saveState: SaveState
   lastSavedAt: string | null
   saveError: string | null
   /** Carrega projeto (limpa histórico). */
-  load: (p: Project) => void
+  load: (p: Project, localVersion?: number | null) => void
   unload: () => void
   /**
    * Aplica uma operação. `record: false` é usado durante arrastes contínuos —
@@ -30,15 +33,26 @@ interface ProjectState {
   saveNow: () => Promise<void>
 }
 
+/** Avisado quando uma gravação encontrou o projeto alterado por outra origem e salvou a edição como cópia. */
+let conflictListener: ((copy: Project) => void) | null = null
+export function setSaveConflictListener(fn: ((copy: Project) => void) | null) {
+  conflictListener = fn
+}
+
+let saving: Promise<void> | null = null
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let retryDelay = 2000
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   project: null,
+  localVersion: null,
   past: [],
   future: [],
   saveState: 'salvo',
   lastSavedAt: null,
   saveError: null,
-  load: (p) => set({ project: p, past: [], future: [], saveState: 'salvo', lastSavedAt: p.updatedAt, saveError: null }),
-  unload: () => set({ project: null, past: [], future: [] }),
+  load: (p, localVersion = null) => set({ project: p, localVersion, past: [], future: [], saveState: 'salvo', lastSavedAt: p.updatedAt, saveError: null }),
+  unload: () => set({ project: null, localVersion: null, past: [], future: [], saveState: 'salvo', saveError: null }),
   apply: (fn, opts) => {
     const cur = get().project
     if (!cur) return
@@ -70,24 +84,72 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   canUndo: () => get().past.length > 0,
   canRedo: () => get().future.length > 0,
   saveNow: async () => {
+    // Uma gravação por vez: a seguinte espera a anterior (evita versões fora de ordem).
+    while (saving) await saving
     const p = get().project
     if (!p) return
-    set({ saveState: 'salvando' })
+    if (get().saveState === 'salvo') return
+    const space = activeSpace()
+    const run = (async () => {
+      set({ saveState: 'salvando' })
+      try {
+        const res = await saveProject(p, { expectVersion: get().localVersion })
+        if (retryTimer) clearTimeout(retryTimer)
+        retryTimer = null
+        retryDelay = 2000
+        if (res.conflictCopy) {
+          // O projeto foi alterado por outra origem (outra aba ou a nuvem) enquanto era editado:
+          // a edição foi salva como cópia e passa a ser o projeto aberto. Nada é perdido.
+          const copy = res.conflictCopy
+          const cur = get().project
+          const imgMap = new Map(p.referenceImages.map((img, i) => [img.id, copy.referenceImages[i]?.id ?? img.id]))
+          const next = cur === p ? copy : { ...cur!, id: copy.id, name: copy.name, referenceImages: cur!.referenceImages.map((i) => ({ ...i, id: imgMap.get(i.id) ?? i.id })) }
+          set({ project: next, localVersion: res.localVersion, past: [], future: [], saveState: cur === p ? 'salvo' : 'pendente', lastSavedAt: new Date().toISOString(), saveError: null })
+          clearJournal(space, p.id)
+          conflictListener?.(copy)
+          return
+        }
+        if (get().project?.id === p.id) set({ localVersion: res.localVersion })
+        // Só marca como salvo se o projeto não mudou durante a gravação.
+        if (get().project === p) {
+          set({ saveState: 'salvo', lastSavedAt: new Date().toISOString(), saveError: null })
+          clearJournal(space, p.id)
+        } else set({ saveState: 'pendente' })
+      } catch (e) {
+        set({ saveState: 'erro', saveError: e instanceof Error ? e.message : String(e) })
+        // Nova tentativa automática (com espera crescente); o diário mantém a edição enquanto isso.
+        if (retryTimer) clearTimeout(retryTimer)
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          if (get().saveState === 'erro') void get().saveNow()
+        }, retryDelay)
+        retryDelay = Math.min(retryDelay * 2, 30_000)
+      }
+    })()
+    saving = run
     try {
-      await saveProject(p)
-      // Só marca como salvo se o projeto não mudou durante a gravação.
-      if (get().project === p) set({ saveState: 'salvo', lastSavedAt: new Date().toISOString(), saveError: null })
-      else set({ saveState: 'pendente' })
-    } catch (e) {
-      set({ saveState: 'erro', saveError: e instanceof Error ? e.message : String(e) })
+      await run
+    } finally {
+      saving = null
     }
   },
 }))
 
+/** Grava de forma SÍNCRONA a edição pendente no diário de recuperação. */
+export function journalPending(): boolean {
+  const st = useProjectStore.getState()
+  if (!st.project || st.saveState === 'salvo') return false
+  return writeJournal(activeSpace(), st.project, st.localVersion)
+}
+
 let timer: ReturnType<typeof setTimeout> | null = null
+let journalTimer: ReturnType<typeof setTimeout> | null = null
 let started = false
 
-/** Salvamento automático: grava no IndexedDB ~600 ms após a última alteração. */
+/**
+ * Salvamento automático: grava no IndexedDB ~600 ms após a última alteração.
+ * Além disso, mantém o diário síncrono (localStorage) e grava ao sair/ocultar a página.
+ */
 export function startAutosave(delay = 600) {
   if (started) return
   started = true
@@ -95,9 +157,22 @@ export function startAutosave(delay = 600) {
     if (s.project && s.project !== prev.project && s.saveState === 'pendente') {
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => void useProjectStore.getState().saveNow(), delay)
+      if (!journalTimer)
+        journalTimer = setTimeout(() => {
+          journalTimer = null
+          journalPending()
+        }, 150)
     }
   })
-  window.addEventListener('beforeunload', () => {
-    if (useProjectStore.getState().saveState === 'pendente') void useProjectStore.getState().saveNow()
+  const flush = () => {
+    // Síncrono: garantido mesmo que a página seja encerrada em seguida.
+    journalPending()
+    // Assíncrono: normalmente conclui; se não concluir, o diário recupera na próxima abertura.
+    if (useProjectStore.getState().saveState !== 'salvo') void useProjectStore.getState().saveNow()
+  }
+  window.addEventListener('pagehide', flush)
+  window.addEventListener('beforeunload', flush)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush()
   })
 }

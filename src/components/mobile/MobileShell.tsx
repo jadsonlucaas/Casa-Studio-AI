@@ -56,6 +56,7 @@ export function MobileTopBar() {
   const syncStatus = useSyncStore((s) => s.status)
   const syncEmail = useSyncStore((s) => s.email)
   const syncEnabled = useSyncStore((s) => s.enabled)
+  const syncPending = useSyncStore((s) => s.pending)
   return (
     <header className="flex shrink-0 items-center gap-1 border-b border-border bg-panel px-2 pt-[env(safe-area-inset-top)]" data-testid="topbar">
       <div className="flex h-14 min-w-0 flex-1 items-center gap-2">
@@ -69,12 +70,12 @@ export function MobileTopBar() {
             data-testid="save-status"
           >
             {project?.layout.parentProjectId ? 'Alternativa · ' : ''}
-            {saveState === 'salvo' ? (syncEmail ? syncLabel(syncStatus, syncEmail) : 'Salvo no aparelho') : saveState === 'salvando' ? 'Salvando…' : saveState === 'pendente' ? 'Alterações pendentes…' : 'Erro ao salvar'}
+            {saveState === 'salvo' ? (syncEmail ? syncLabel(syncStatus, syncEmail, syncPending) : 'Salvo no aparelho') : saveState === 'salvando' ? 'Salvando…' : saveState === 'pendente' ? 'Alterações pendentes…' : 'Erro ao salvar'}
           </span>
         </button>
       </div>
       {syncEnabled && (
-        <button className={touchBtn} aria-label={`Sincronização: ${syncLabel(syncStatus, syncEmail)}`} onClick={() => setDialog('sync')} data-testid="btn-sync">
+        <button className={touchBtn} aria-label={`Sincronização: ${syncLabel(syncStatus, syncEmail, syncPending)}`} onClick={() => setDialog('sync')} data-testid="btn-sync">
           <SyncIcon size={20} />
         </button>
       )}

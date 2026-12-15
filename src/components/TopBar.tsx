@@ -40,6 +40,7 @@ export function TopBar() {
   const syncStatus = useSyncStore((s) => s.status)
   const syncEmail = useSyncStore((s) => s.email)
   const syncEnabled = useSyncStore((s) => s.enabled)
+  const syncPending = useSyncStore((s) => s.pending)
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-panel px-2" data-testid="topbar">
@@ -141,10 +142,10 @@ export function TopBar() {
         }}
       />
       {syncEnabled && (
-        <Tip label={`${syncLabel(syncStatus, syncEmail)} — sincronizar com o celular`}>
+        <Tip label={`${syncLabel(syncStatus, syncEmail, syncPending)} — sincronizar com o celular`}>
           <Button size="sm" variant="ghost" onClick={() => setDialog('sync')} data-testid="btn-sync">
             <SyncIcon size={16} />
-            <span className="hidden xl:inline">{syncEmail ? syncLabel(syncStatus, syncEmail) : 'Sincronizar'}</span>
+            <span className="hidden xl:inline">{syncEmail ? syncLabel(syncStatus, syncEmail, syncPending) : 'Sincronizar'}</span>
           </Button>
         </Tip>
       )}

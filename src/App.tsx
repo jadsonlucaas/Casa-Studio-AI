@@ -7,10 +7,12 @@ import { RightPanel } from './components/panels/RightPanel'
 import { PhotoPanel } from './components/panels/PhotoPanel'
 import { Editor2D } from './components/editor2d/Editor2D'
 import { ConfirmDialog, ContextMenu, HelpDialog, NewProjectDialog, ProjectsDialog, SettingsDialog, Toasts } from './components/Dialogs'
-import { useProjectStore, startAutosave } from './store/projectStore'
+import { useProjectStore, startAutosave, setSaveConflictListener } from './store/projectStore'
 import { usePrefsStore, useUIStore } from './store/uiStore'
-import { bootstrap, openProjectById } from './store/projectActions'
-import { startSync } from './sync/syncStore'
+import { bootstrap, migrateLegacyAccountData, openProjectById, setActionNotifier, switchToSpace } from './store/projectActions'
+import { startSync, storedSpace } from './sync/syncStore'
+import { SYNC_ENABLED } from './sync/config'
+import { openSpace } from './persistence/db'
 import { SyncDialog } from './components/SyncDialog'
 import { deleteSelection, duplicateSelection, nudgeSelection, rotateSelection, toggleLockSelection } from './store/hooks'
 import { MousePointer2, Hand, PenLine, Ruler, Square, DoorOpen, AppWindow, Maximize, Image as ImageIcon } from 'lucide-react'
@@ -31,13 +33,19 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
-    bootstrap()
-      .then(() => {
-        startAutosave()
-        // Sincronização com a nuvem (só age com usuário conectado; falhas não afetam o uso local).
-        void startSync({ openProject: openProjectById, toast: (m, t) => useUIStore.getState().toast(m, t) })
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+    const toast = (m: string, t?: 'info' | 'sucesso' | 'erro') => useUIStore.getState().toast(m, t)
+    setActionNotifier(toast)
+    setSaveConflictListener(() => toast('Este projeto foi alterado em outra aba ou aparelho enquanto você editava. Suas alterações foram salvas como "cópia de conflito" e nada foi perdido.', 'info'))
+    ;(async () => {
+      // Fase 1.1: separa os dados de conta do espaço sem conta (uma vez por aparelho).
+      if (SYNC_ENABLED) await migrateLegacyAccountData().catch(() => 0)
+      // Abre o espaço da identidade guardada neste aparelho (funciona offline).
+      openSpace(storedSpace())
+      await bootstrap()
+      startAutosave()
+      // Sincronização com a nuvem (só age com usuário conectado; falhas não afetam o uso local).
+      void startSync({ openProject: openProjectById, toast, switchSpace: switchToSpace })
+    })().catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [])
 
   useShortcuts()

@@ -1,14 +1,17 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { CasaDB, deleteProject, getImage, listProjects, loadProject, putImage, saveProject, setDatabase } from '../../src/persistence/db'
-import { syncOnce, resetSyncState, type SyncRemote } from '../../src/sync/engine'
+import { syncOnce, type SyncRemote, type WriteResult } from '../../src/sync/engine'
 import { createResidenceProject } from '../../src/domain/seed'
 import { addReferenceImage, updateItem } from '../../src/domain/operations'
 import type { Project } from '../../src/domain/schema'
 
-/** Nuvem falsa em memória, com relógio do servidor crescente. */
+/**
+ * Nuvem falsa em memória que segue o MESMO protocolo do servidor (revisão + opId).
+ * Os testes de concorrência real ficam em tests/integration (Postgres).
+ */
 class FakeRemote implements SyncRemote {
-  rows = new Map<string, { data: unknown; updatedAt: string; deleted: boolean }>()
+  rows = new Map<string, { data: unknown; revision: number; deleted: boolean; lastOpId: string | null; updatedAt: string }>()
   images = new Map<string, Blob>()
   private clock = 0
   private tick() {
@@ -16,21 +19,32 @@ class FakeRemote implements SyncRemote {
     return new Date(Date.UTC(2030, 0, 1, 0, 0, this.clock)).toISOString()
   }
   async list() {
-    return [...this.rows].map(([id, r]) => ({ id, updatedAt: r.updatedAt, deleted: r.deleted }))
+    return [...this.rows].map(([id, r]) => ({ id, revision: r.revision, deleted: r.deleted, updatedAt: r.updatedAt, lastOpId: r.lastOpId }))
   }
   async get(id: string) {
     const r = this.rows.get(id)
-    return r ? { data: structuredClone(r.data), updatedAt: r.updatedAt } : null
+    return r ? { data: structuredClone(r.data), revision: r.revision, deleted: r.deleted } : null
   }
-  async put(p: Project) {
-    const updatedAt = this.tick()
-    this.rows.set(p.id, { data: structuredClone(p), updatedAt, deleted: false })
-    return updatedAt
+  async push(p: Project, base: number | null, opId: string): Promise<WriteResult> {
+    const r = this.rows.get(p.id)
+    if (!r) {
+      if (base !== null) return { status: 'missing', revision: null, lastOpId: null }
+      this.rows.set(p.id, { data: structuredClone(p), revision: 1, deleted: false, lastOpId: opId, updatedAt: this.tick() })
+      return { status: 'ok', revision: 1, lastOpId: opId }
+    }
+    if (r.lastOpId === opId) return { status: 'ok', revision: r.revision, lastOpId: opId }
+    if (base === null || r.revision !== base) return { status: r.deleted ? 'deleted' : 'conflict', revision: r.revision, lastOpId: r.lastOpId }
+    if (r.deleted) return { status: 'deleted', revision: r.revision, lastOpId: r.lastOpId }
+    this.rows.set(p.id, { data: structuredClone(p), revision: r.revision + 1, deleted: false, lastOpId: opId, updatedAt: this.tick() })
+    return { status: 'ok', revision: r.revision + 1, lastOpId: opId }
   }
-  async markDeleted(id: string) {
-    const updatedAt = this.tick()
-    this.rows.set(id, { data: null, updatedAt, deleted: true })
-    return updatedAt
+  async remove(id: string, base: number | null, opId: string): Promise<WriteResult> {
+    const r = this.rows.get(id)
+    if (!r) return { status: 'missing', revision: null, lastOpId: null }
+    if (r.lastOpId === opId || r.deleted) return { status: 'ok', revision: r.revision, lastOpId: r.lastOpId }
+    if (base === null || r.revision !== base) return { status: 'conflict', revision: r.revision, lastOpId: r.lastOpId }
+    this.rows.set(id, { data: null, revision: r.revision + 1, deleted: true, lastOpId: opId, updatedAt: this.tick() })
+    return { status: 'ok', revision: r.revision + 1, lastOpId: opId }
   }
   async uploadImage(id: string, blob: Blob) {
     this.images.set(id, blob)
@@ -121,7 +135,7 @@ describe('Sincronização entre aparelhos', () => {
 
   it('cópia inicial nunca editada não é enviada', async () => {
     await on(ph, async () => {
-      await saveProject(createResidenceProject(), { fromSync: true })
+      await saveProject(createResidenceProject(), { pristine: true })
       const r = await syncOnce(cloud)
       expect(r.pushed).toEqual([])
       expect(cloud.rows.size).toBe(0)
@@ -159,7 +173,7 @@ describe('Sincronização entre aparelhos', () => {
     await on(ph, async () => {
       await saveProject(edited(p, 2.5)) // editado offline, sem saber da mudança do notebook
       const r = await syncOnce(cloud)
-      expect(r.conflicts).toEqual([p.id])
+      expect(r.conflicts.map((c) => c.id)).toEqual([p.id])
       const widths = await Promise.all((await listProjects()).map(async (row) => (await loadProject(row.id))!.items[0].width))
       expect(widths.sort()).toEqual([1.5, 2.5])
       const names = (await listProjects()).map((r) => r.name)
@@ -167,14 +181,21 @@ describe('Sincronização entre aparelhos', () => {
     })
   })
 
-  it('ao conectar outra conta, os projetos locais são reenviados', async () => {
+  // Fase 1.1: o teste anterior ("ao conectar outra conta, os projetos locais são reenviados")
+  // descrevia justamente a falha de isolamento apontada na auditoria e foi substituído por este.
+  it('ao conectar outra conta, os projetos da conta anterior NÃO são enviados (cada conta tem seu banco)', async () => {
     const p = edited(createResidenceProject(), 1.0)
     await on(nb, async () => {
       await saveProject(p)
       await syncOnce(cloud)
-      await resetSyncState()
-      const other = new FakeRemote()
-      expect((await syncOnce(other)).pushed).toEqual([p.id])
+    })
+    const otherAccountDb = new CasaDB(`sync-outra-conta-${n}`)
+    const other = new FakeRemote()
+    await on(otherAccountDb, async () => {
+      const r = await syncOnce(other)
+      expect(r.pushed).toEqual([])
+      expect(other.rows.size).toBe(0)
+      expect(await listProjects()).toEqual([])
     })
   })
 })
