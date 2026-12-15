@@ -5,7 +5,8 @@ App nativo (React Native + Expo) do Casa Studio AI para Android e iOS, em celula
 ## Requisitos
 
 - Node.js 22 LTS (mínimo 20.19)
-- Para rodar no aparelho: um build de desenvolvimento (`npm run build:dev:android` ou `build:dev:ios`) ou de preview. O Expo Go não é suportado (módulos nativos).
+- Para testar rápido no aparelho (inclusive iPhone, sem Mac nem conta paga): app **Expo Go** + `npm start`, lendo o QR code na mesma rede Wi-Fi. Todos os módulos usados fazem parte do SDK 58, mas isso ainda não foi verificado em aparelho real.
+- Para o app instalado de verdade: build de desenvolvimento, preview ou produção via EAS (iOS exige conta Apple Developer).
 - Conta Expo gratuita para os builds na nuvem (`npm i -g eas-cli && eas login`).
 
 ## Começar

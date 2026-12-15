@@ -6,7 +6,8 @@ Nada foi publicado em lojas nem em canais de atualização. Os passos abaixo exi
 
 1. Node.js 22 LTS (o projeto exige ≥ 20.19).
 2. `npm install -g eas-cli` e `eas login`.
-3. No celular, para testar rápido: app **Expo Go** não serve para este projeto (usa módulos nativos como SQLite e GL de versões recentes); use o **build de desenvolvimento** ou o **build de preview** abaixo.
+3. No celular, para testar rápido e de graça (Android ou iPhone): instale o **Expo Go**, rode `npm start` em `mobile/` e leia o QR code na mesma rede Wi-Fi. Os módulos usados (SQLite, GL, gestos, câmera) fazem parte do SDK 58; ainda não verificado em aparelho real. Para o app instalado, use os builds abaixo.
+   - **iPhone/iPad**: builds instaláveis exigem conta Apple Developer (US$ 99/ano). Caminho mais simples: `npm run build:prod` + `npm run submit:ios` e instalar pelo TestFlight. O perfil `preview` para iOS (ad hoc) exige registrar o aparelho antes com `eas device:create`.
 4. VS Code: abra a pasta `casa-studio-ai`; as tarefas são scripts npm dentro de `mobile/`.
 
 ## Primeira configuração
