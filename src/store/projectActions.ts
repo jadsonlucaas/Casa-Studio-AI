@@ -17,7 +17,8 @@ export async function bootstrap(): Promise<Project> {
     const count = await db.projects.count()
     if (count === 0) {
       const p = createResidenceProject()
-      await saveProject(p)
+      // Cópia inicial ainda não editada: não é enviada à nuvem até ser alterada.
+      await saveProject(p, { fromSync: true })
       await setPref(LAST_KEY, p.id)
     }
     await setPref('residenceSeeded', true)

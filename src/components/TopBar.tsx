@@ -18,6 +18,8 @@ import {
   GitBranchPlus,
 } from 'lucide-react'
 import { Button, IconButton, Tip } from './ui/primitives'
+import { SyncIcon } from './SyncDialog'
+import { syncLabel, useSyncStore } from '../sync/syncStore'
 import { useProjectStore } from '../store/projectStore'
 import { usePrefsStore, useUIStore } from '../store/uiStore'
 import { createLayoutAlternative, exportCurrentProject, importProjectFile, renameProject } from '../store/projectActions'
@@ -35,6 +37,9 @@ export function TopBar() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [editingName, setEditingName] = useState(false)
   const [name, setName] = useState('')
+  const syncStatus = useSyncStore((s) => s.status)
+  const syncEmail = useSyncStore((s) => s.email)
+  const syncEnabled = useSyncStore((s) => s.enabled)
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border bg-panel px-2" data-testid="topbar">
@@ -135,6 +140,14 @@ export function TopBar() {
           if (f) await importProjectFile(f)
         }}
       />
+      {syncEnabled && (
+        <Tip label={`${syncLabel(syncStatus, syncEmail)} — sincronizar com o celular`}>
+          <Button size="sm" variant="ghost" onClick={() => setDialog('sync')} data-testid="btn-sync">
+            <SyncIcon size={16} />
+            <span className="hidden xl:inline">{syncEmail ? syncLabel(syncStatus, syncEmail) : 'Sincronizar'}</span>
+          </Button>
+        </Tip>
+      )}
       <IconButton label="Importar projeto (JSON)" icon={<Upload size={16} />} onClick={() => fileRef.current?.click()} data-testid="btn-import" />
       <IconButton label="Exportar projeto (JSON com fotografias)" icon={<Download size={16} />} onClick={() => void exportCurrentProject()} data-testid="btn-export" />
       <div className="mx-1 h-6 w-px bg-border" />

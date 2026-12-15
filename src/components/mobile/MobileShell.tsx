@@ -5,6 +5,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import {
   Box,
+  Cloud,
   Copy,
   Download,
   FilePlus2,
@@ -40,6 +41,8 @@ import type { Unit } from '../../domain/schema'
 import { formatLength } from '../../domain/units'
 import { cn } from '../ui/primitives'
 import { LeftPanel } from '../panels/LeftPanel'
+import { SyncIcon } from '../SyncDialog'
+import { syncLabel, useSyncStore } from '../../sync/syncStore'
 import { RightPanel } from '../panels/RightPanel'
 
 const touchBtn = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-fg active:bg-panel-2 disabled:opacity-35'
@@ -50,6 +53,9 @@ export function MobileTopBar() {
   const canRedo = useProjectStore((s) => s.future.length > 0)
   const saveState = useProjectStore((s) => s.saveState)
   const setDialog = useUIStore((s) => s.setDialog)
+  const syncStatus = useSyncStore((s) => s.status)
+  const syncEmail = useSyncStore((s) => s.email)
+  const syncEnabled = useSyncStore((s) => s.enabled)
   return (
     <header className="flex shrink-0 items-center gap-1 border-b border-border bg-panel px-2 pt-[env(safe-area-inset-top)]" data-testid="topbar">
       <div className="flex h-14 min-w-0 flex-1 items-center gap-2">
@@ -63,10 +69,15 @@ export function MobileTopBar() {
             data-testid="save-status"
           >
             {project?.layout.parentProjectId ? 'Alternativa · ' : ''}
-            {saveState === 'salvo' ? 'Salvo no aparelho' : saveState === 'salvando' ? 'Salvando…' : saveState === 'pendente' ? 'Alterações pendentes…' : 'Erro ao salvar'}
+            {saveState === 'salvo' ? (syncEmail ? syncLabel(syncStatus, syncEmail) : 'Salvo no aparelho') : saveState === 'salvando' ? 'Salvando…' : saveState === 'pendente' ? 'Alterações pendentes…' : 'Erro ao salvar'}
           </span>
         </button>
       </div>
+      {syncEnabled && (
+        <button className={touchBtn} aria-label={`Sincronização: ${syncLabel(syncStatus, syncEmail)}`} onClick={() => setDialog('sync')} data-testid="btn-sync">
+          <SyncIcon size={20} />
+        </button>
+      )}
       <button className={touchBtn} aria-label="Desfazer" disabled={!canUndo} onClick={() => useProjectStore.getState().undo()} data-testid="btn-undo">
         <Undo2 size={20} />
       </button>
@@ -199,6 +210,7 @@ function MenuSheetBody() {
     <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
       <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Projeto</p>
       <MenuRow icon={<FolderOpen size={20} />} label="Projetos e alternativas" onClick={() => dialog('projects')} testId="btn-open" />
+      <MenuRow icon={<Cloud size={20} />} label="Sincronizar com outros aparelhos" onClick={() => dialog('sync')} testId="menu-sync" />
       <MenuRow icon={<FilePlus2 size={20} />} label="Novo projeto" onClick={() => dialog('newProject')} testId="btn-new" />
       <MenuRow
         icon={<GitBranchPlus size={20} />}

@@ -31,7 +31,7 @@ export function ProjectsDialog() {
         <Button variant="accent" className="shrink-0" onClick={() => setDialog('newProject')}>
           Novo projeto
         </Button>
-        <p className="self-center text-[12px] text-muted">Os projetos ficam salvos neste navegador e são recuperados ao reabrir a aplicação.</p>
+        <p className="self-center text-[12px] text-muted">Os projetos ficam salvos neste navegador e, com a sincronização ligada, também na sua conta na nuvem.</p>
       </div>
       <div className="flex flex-col divide-y divide-border rounded-lg border border-border">
         {rows.map((r) => (
@@ -210,7 +210,7 @@ export function SettingsDialog() {
         <Field label="Altura padrão de novas paredes">
           <LengthInput meters={s.defaultWallHeight} unit={s.unit} max={10} onCommit={(m) => set({ defaultWallHeight: m })} />
         </Field>
-        <p className="text-[11.5px] text-muted">Os dados ficam armazenados apenas neste navegador (IndexedDB). Nenhuma informação ou fotografia é enviada a serviços externos.</p>
+        <p className="text-[11.5px] text-muted">Os dados ficam armazenados neste navegador (IndexedDB) e o app funciona sem internet. Só quando você entra numa conta em “Sincronizar” os projetos e fotografias são copiados para a nuvem, para abrir no celular e em outros aparelhos.</p>
       </div>
     </Dialog>
   )
