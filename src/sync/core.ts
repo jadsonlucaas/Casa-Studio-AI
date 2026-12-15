@@ -57,20 +57,28 @@ export interface WriteResult {
   lastOpId: string | null
 }
 
-/** Nuvem (implementação real em ./remote.ts; nos testes, Postgres real ou memória). */
-export interface SyncRemote {
+/**
+ * Conteúdo binário de uma fotografia. Na web é um `Blob`; no app nativo, base64 (ver ./sqlStore.ts).
+ */
+export interface ImagePayload {
+  readonly size: number
+  readonly type?: string
+}
+
+/** Nuvem (implementação real em ./supabaseRemote.ts; nos testes, Postgres real ou memória). */
+export interface SyncRemote<I extends ImagePayload = Blob> {
   list(): Promise<RemoteRow[]>
   get(id: string): Promise<{ data: unknown; revision: number; deleted: boolean } | null>
   push(p: Project, baseRevision: number | null, opId: string): Promise<WriteResult>
   remove(id: string, baseRevision: number | null, opId: string): Promise<WriteResult>
-  uploadImage(id: string, blob: Blob, mime: string): Promise<void>
+  uploadImage(id: string, blob: I, mime: string): Promise<void>
   /** null = não existe na nuvem. Falhas de rede devem lançar erro. */
-  downloadImage(id: string): Promise<Blob | null>
+  downloadImage(id: string): Promise<I | null>
   deleteImages?(ids: string[]): Promise<void>
 }
 
 /** Banco local do aparelho, visto pela sincronização. Todas as operações "atômicas" são transações. */
-export interface LocalSyncStore {
+export interface LocalSyncStore<I extends ImagePayload = Blob> {
   listProjectIds(): Promise<string[]>
   loadProject(id: string): Promise<Project | null>
   listMetas(): Promise<SyncMeta[]>
@@ -88,8 +96,8 @@ export interface LocalSyncStore {
   forgetDeleted(id: string): Promise<void>
   /** Grava um projeto NOVO (cópia de conflito). Retorna false se já existir (não sobrescreve). */
   saveNewProject(p: Project): Promise<boolean>
-  getImage(id: string): Promise<Blob | null>
-  putImage(id: string, projectId: string, blob: Blob): Promise<void>
+  getImage(id: string): Promise<I | null>
+  putImage(id: string, projectId: string, blob: I): Promise<void>
   isImageSynced(id: string): Promise<boolean>
   markImageSynced(id: string): Promise<void>
   setImagePending(id: string, projectId: string, pending: boolean): Promise<void>
@@ -153,7 +161,7 @@ function isNetworkError(e: unknown) {
 
 /* ------------------------------------------------------------------ motor */
 
-export async function syncOnce(remote: SyncRemote, local: LocalSyncStore, opts: SyncOptions): Promise<SyncResult> {
+export async function syncOnce<I extends ImagePayload = Blob>(remote: SyncRemote<I>, local: LocalSyncStore<I>, opts: SyncOptions): Promise<SyncResult> {
   const result: SyncResult = { pushed: [], pulled: [], deletedLocal: [], deletedRemote: [], conflicts: [], errors: [], pendingImages: 0 }
   const check = () => {
     if (opts.signal?.aborted) throw new SyncCancelledError()
@@ -189,7 +197,7 @@ export async function syncOnce(remote: SyncRemote, local: LocalSyncStore, opts: 
         continue
       }
       const src = sourceIds?.get(img.id) ?? img.id
-      let blob: Blob | null = null
+      let blob: I | null = null
       try {
         blob = (await local.getImage(src)) ?? (await remote.downloadImage(src))
       } catch (e) {

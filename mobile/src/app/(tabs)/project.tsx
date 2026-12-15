@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertTriangle, Download, FolderOpen, Info, ListTree, Upload } from 'lucide-react-native'
+import { AlertTriangle, Cloud, Download, FolderOpen, Info, ListTree, Upload } from 'lucide-react-native'
 import { polygonArea } from '@shared/domain/geometry'
 import type { Confirmation, Unit } from '@shared/domain/schema'
 import { formatArea } from '@shared/domain/units'
@@ -29,6 +29,7 @@ import { useResponsive } from '@/hooks/useResponsive'
 import { projectInfoSchema, type ProjectInfoForm } from '@/schemas/projectForms'
 import { usePrefsStore, type ThemePreference } from '@/stores/prefsStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { syncLabel, useSyncStore } from '@/services/sync/syncService'
 import { space, useTheme } from '@/theme'
 
 /** Projeto: dados gerais, pavimento, preferências da planta, pendências, backup e aparência. */
@@ -44,6 +45,10 @@ export default function ProjectScreen() {
   const setHaptics = usePrefsStore((s) => s.setHaptics)
   const [busy, setBusy] = useState<'export' | 'import' | null>(null)
   const pending = useMemo(() => (project ? pendingList(project) : []), [project])
+  const syncStatus = useSyncStore((st) => st.status)
+  const syncEmail = useSyncStore((st) => st.email)
+  const syncPending = useSyncStore((st) => st.pending)
+  const syncText = syncLabel(syncStatus, syncEmail, syncPending)
 
   const { control, handleSubmit, reset, formState } = useForm<ProjectInfoForm>({
     resolver: zodResolver(projectInfoSchema),
@@ -118,6 +123,7 @@ export default function ProjectScreen() {
             onPress={() => router.push('/projects')}
             testID="manage-projects"
           />
+          <Button variant="secondary" icon={Cloud} label={`Conta e sincronização · ${syncText}`} onPress={() => router.push('/account')} testID="open-account" />
         </View>
       </Section>
 

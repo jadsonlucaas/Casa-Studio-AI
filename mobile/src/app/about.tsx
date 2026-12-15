@@ -29,12 +29,13 @@ export default function AboutScreen() {
       <Section title="Privacidade (LGPD)">
         <View style={{ gap: space.sm }}>
           <AppText variant="footnote">
-            O Casa Studio AI funciona 100% no seu aparelho. Projetos ficam em um banco SQLite local e as fotografias em uma pasta privada do
-            aplicativo.
+            O Casa Studio AI funciona no seu aparelho mesmo sem internet. Projetos ficam em um banco SQLite local e as fotografias em uma
+            pasta privada do aplicativo, separados por conta.
           </AppText>
           <AppText variant="footnote">
-            Não há conta, servidor, rastreamento, anúncios nem envio de dados. Nada sai do aparelho, exceto quando você mesmo exporta um
-            arquivo e escolhe com quem compartilhar.
+            A conta é opcional. Sem conta, nada sai do aparelho (exceto quando você exporta um arquivo). Com conta, os projetos e as
+            fotografias dessa conta são enviados à nuvem (Supabase, acesso restrito à própria conta) para abrir no notebook e no celular.
+            Não há rastreamento nem anúncios.
           </AppText>
           <AppText variant="footnote">
             A câmera e a galeria são usadas somente quando você adiciona fotografias de referência. Para apagar tudo, exclua os projetos ou

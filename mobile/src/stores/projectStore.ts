@@ -12,12 +12,14 @@ export const HISTORY_LIMIT = 100
 
 interface ProjectState {
   project: Project | null
+  /** Versão local (no banco) em que o projeto aberto se baseia; detecta alterações de outra origem (ex.: sincronização). */
+  localVersion: number | null
   past: Project[]
   future: Project[]
   saveState: SaveState
   lastSavedAt: string | null
   saveError: string | null
-  load: (p: Project) => void
+  load: (p: Project, localVersion?: number | null) => void
   unload: () => void
   /** Aplica uma operação. `record: false` durante gestos contínuos (chame `checkpoint()` no início). */
   apply: (fn: (p: Project) => Project, opts?: { record?: boolean }) => void
@@ -27,15 +29,24 @@ interface ProjectState {
   saveNow: () => Promise<void>
 }
 
+/** Avisado quando a gravação encontrou o projeto alterado por outra origem e salvou a edição como cópia. */
+let conflictListener: ((copy: Project) => void) | null = null
+export function setSaveConflictListener(fn: ((copy: Project) => void) | null) {
+  conflictListener = fn
+}
+let saving: Promise<void> | null = null
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   project: null,
+  localVersion: null,
   past: [],
   future: [],
   saveState: 'salvo',
   lastSavedAt: null,
   saveError: null,
-  load: (p) => set({ project: p, past: [], future: [], saveState: 'salvo', lastSavedAt: p.updatedAt, saveError: null }),
-  unload: () => set({ project: null, past: [], future: [] }),
+  load: (p, localVersion = null) => set({ project: p, localVersion, past: [], future: [], saveState: 'salvo', lastSavedAt: p.updatedAt, saveError: null }),
+  unload: () => set({ project: null, localVersion: null, past: [], future: [], saveState: 'salvo', saveError: null }),
   apply: (fn, opts) => {
     const cur = get().project
     if (!cur) return
@@ -60,15 +71,43 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({ project: future[0], past: [...past, project], future: future.slice(1), saveState: 'pendente' })
   },
   saveNow: async () => {
+    // Uma gravação por vez (evita versões fora de ordem).
+    while (saving) await saving
     const p = get().project
     if (!p) return
-    set({ saveState: 'salvando' })
+    const run = (async () => {
+      set({ saveState: 'salvando' })
+      try {
+        const res = await getRepository().save(p, { expectVersion: get().localVersion })
+        if (retryTimer) clearTimeout(retryTimer)
+        retryTimer = null
+        if (res.conflictCopy) {
+          const copy = res.conflictCopy
+          const cur = get().project
+          const imgMap = new Map(p.referenceImages.map((img, i) => [img.id, copy.referenceImages[i]?.id ?? img.id]))
+          const next = cur === p || !cur ? copy : { ...cur, id: copy.id, name: copy.name, referenceImages: cur.referenceImages.map((i) => ({ ...i, id: imgMap.get(i.id) ?? i.id })) }
+          set({ project: next, localVersion: res.localVersion, past: [], future: [], saveState: cur === p ? 'salvo' : 'pendente', lastSavedAt: new Date().toISOString(), saveError: null })
+          conflictListener?.(copy)
+          return
+        }
+        if (get().project?.id === p.id) set({ localVersion: res.localVersion })
+        if (get().project === p) set({ saveState: 'salvo', lastSavedAt: new Date().toISOString(), saveError: null })
+        else set({ saveState: 'pendente' })
+      } catch (e) {
+        set({ saveState: 'erro', saveError: e instanceof Error ? e.message : String(e) })
+        // Nova tentativa automática; a edição continua em memória enquanto isso.
+        if (retryTimer) clearTimeout(retryTimer)
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          if (get().saveState === 'erro') void get().saveNow()
+        }, 3000)
+      }
+    })()
+    saving = run
     try {
-      await getRepository().save(p)
-      if (get().project === p) set({ saveState: 'salvo', lastSavedAt: new Date().toISOString(), saveError: null })
-      else set({ saveState: 'pendente' })
-    } catch (e) {
-      set({ saveState: 'erro', saveError: e instanceof Error ? e.message : String(e) })
+      await run
+    } finally {
+      saving = null
     }
   },
 }))

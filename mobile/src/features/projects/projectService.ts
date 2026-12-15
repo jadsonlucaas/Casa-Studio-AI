@@ -17,7 +17,8 @@ export async function bootstrap(): Promise<Project> {
   if (!seeded) {
     if ((await repo.count()) === 0) {
       const p = createResidenceProject()
-      await repo.save(p)
+      // Cópia inicial ainda não editada: não é enviada à nuvem até ser alterada.
+      await repo.save(p, { pristine: true })
       await repo.setMeta(LAST_KEY, p.id)
     }
     await repo.setMeta(SEEDED_KEY, true)
@@ -30,7 +31,7 @@ export async function bootstrap(): Promise<Project> {
   }
   if (!p) {
     p = createResidenceProject()
-    await repo.save(p)
+    await repo.save(p, { pristine: true })
   }
   await openProjectObject(p)
   return p
@@ -39,7 +40,7 @@ export async function bootstrap(): Promise<Project> {
 export async function openProjectObject(p: Project) {
   const st = useProjectStore.getState()
   if (st.project && st.saveState !== 'salvo') await st.saveNow()
-  useProjectStore.getState().load(p)
+  useProjectStore.getState().load(p, await getRepository().localVersion(p.id))
   useUIStore.getState().clearSelection()
   useUIStore.getState().setTool('select')
   useUIStore.getState().requestFit()
@@ -113,7 +114,7 @@ export async function removeProject(id: string) {
     if (list.length) await openProjectById(list[0].id)
     else {
       const p = createResidenceProject()
-      await getRepository().save(p)
+      await getRepository().save(p, { pristine: true })
       await openProjectObject(p)
     }
   }

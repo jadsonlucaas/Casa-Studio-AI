@@ -10,4 +10,4 @@ export const SUPABASE_URL = env.VITE_SUPABASE_URL ?? 'https://ialfasjhgkuyvzgrsx
 export const SUPABASE_PUBLISHABLE_KEY = env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_Z19mkJNbGRVsJQwulbAVRg_D3i175H5'
 export const SYNC_ENABLED = env.VITE_SYNC_DISABLED !== '1' && !!SUPABASE_URL && !!SUPABASE_PUBLISHABLE_KEY
 
-export const IMAGES_BUCKET = 'project-images'
+export { IMAGES_BUCKET } from './supabaseRemote'
