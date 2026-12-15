@@ -277,6 +277,8 @@ export async function exportCurrentProject() {
 export async function importProjectFile(file: File) {
   const ui = useUIStore.getState()
   try {
+    const { IMPORT_LIMITS } = await import('../domain/exchange')
+    if (file.size > IMPORT_LIMITS.maxFileBytes) throw new ProjectValidationError('O arquivo é grande demais para importar (limite de 200 MB).')
     const text = await file.text()
     const p = await importProjectFromText(text)
     await openProjectObject(p)

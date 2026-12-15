@@ -21,6 +21,7 @@
  */
 import type { Project } from '../domain/schema'
 import { migrateAndValidate } from '../domain/migrations'
+import { assertSaneProject } from '../domain/exchange'
 
 /* ------------------------------------------------------------------ tipos */
 
@@ -222,6 +223,7 @@ export async function syncOnce<I extends ImagePayload = Blob>(remote: SyncRemote
     check()
     if (!doc || doc.deleted || doc.data == null) return 'deleted'
     const p = migrateAndValidate(doc.data)
+    assertSaneProject(p)
     if (p.id !== id) throw new Error('Projeto da nuvem com identificador divergente.')
     await downloadImages(p)
     check()

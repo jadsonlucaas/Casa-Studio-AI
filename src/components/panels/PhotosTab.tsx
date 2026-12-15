@@ -50,7 +50,8 @@ export function PhotosTab() {
     const roomId = sel.length === 1 && sel[0].type === 'room' ? sel[0].id : null
     let ok = 0
     for (const f of Array.from(files)) {
-      if (!f.type.startsWith('image/')) {
+      // Somente imagens rasterizadas (SVG e outros formatos ativos não são aceitos, nem pela nuvem).
+      if (!/^image\/(png|jpeg|jpg|webp|gif|heic|heif|avif|bmp)$/.test(f.type)) {
         toast(`"${f.name}" não é uma imagem e foi ignorado.`, 'erro')
         continue
       }

@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { ProjectValidationError } from '@shared/domain/migrations'
 import { buildExportFile, exportFileName, importProjectText } from '@/services/io/exchange'
+import { IMPORT_LIMITS } from '@shared/domain/exchange'
 import { useProjectStore } from '@/stores/projectStore'
 import { useUIStore } from '@/stores/uiStore'
 import { openProjectObject } from './projectService'
@@ -42,7 +43,9 @@ export async function importProjectFromPicker(): Promise<boolean> {
   })
   if (res.canceled || !res.assets?.length) return false
   try {
-    const text = await new File(res.assets[0].uri).text()
+    const file = new File(res.assets[0].uri)
+    if ((file.size ?? 0) > IMPORT_LIMITS.maxFileBytes) throw new Error('O arquivo é grande demais para importar (limite de 200 MB).')
+    const text = await file.text()
     const p = await importProjectText(text)
     await openProjectObject(p)
     ui.toast(`Projeto "${p.name}" importado com sucesso.`, 'sucesso')
