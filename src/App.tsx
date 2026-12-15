@@ -9,7 +9,9 @@ import { Editor2D } from './components/editor2d/Editor2D'
 import { ConfirmDialog, ContextMenu, HelpDialog, NewProjectDialog, ProjectsDialog, SettingsDialog, Toasts } from './components/Dialogs'
 import { useProjectStore, startAutosave } from './store/projectStore'
 import { usePrefsStore, useUIStore } from './store/uiStore'
-import { bootstrap } from './store/projectActions'
+import { bootstrap, openProjectById } from './store/projectActions'
+import { startSync } from './sync/syncStore'
+import { SyncDialog } from './components/SyncDialog'
 import { deleteSelection, duplicateSelection, nudgeSelection, rotateSelection, toggleLockSelection } from './store/hooks'
 import { MousePointer2, Hand, PenLine, Ruler, Square, DoorOpen, AppWindow, Maximize, Image as ImageIcon } from 'lucide-react'
 import { IconButton, cn } from './components/ui/primitives'
@@ -30,7 +32,11 @@ export default function App() {
 
   useEffect(() => {
     bootstrap()
-      .then(() => startAutosave())
+      .then(() => {
+        startAutosave()
+        // Sincronização com a nuvem (só age com usuário conectado; falhas não afetam o uso local).
+        void startSync({ openProject: openProjectById, toast: (m, t) => useUIStore.getState().toast(m, t) })
+      })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [])
 
@@ -60,6 +66,7 @@ export default function App() {
       <NewProjectDialog />
       <SettingsDialog />
       <HelpDialog />
+      <SyncDialog />
       <ConfirmDialog />
       <ContextMenu />
       <Toasts />

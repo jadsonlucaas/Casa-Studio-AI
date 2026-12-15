@@ -37,7 +37,7 @@ interface UIState {
   zoom: number
   toasts: Toast[]
   contextMenu: ContextMenuState | null
-  dialog: null | 'projects' | 'settings' | 'help' | 'newProject'
+  dialog: null | 'projects' | 'settings' | 'help' | 'newProject' | 'sync'
   /** Celular: folha aberta (biblioteca/painel esquerdo, propriedades ou menu). */
   mobileSheet: null | 'library' | 'properties' | 'menu'
   setMobileSheet: (s: UIState['mobileSheet']) => void

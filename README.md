@@ -2,7 +2,7 @@
 
 Aplicação local para planejamento residencial: planta baixa 2D com precisão métrica, visualização 3D sincronizada, biblioteca de móveis paramétricos, simulador de sofás, materiais, fotografias de referência, histórico de alterações e backup em JSON.
 
-Tudo funciona **no seu computador**, sem servidor, sem banco remoto e sem serviços pagos. Os projetos e as fotografias ficam no armazenamento do navegador (IndexedDB) e nada é enviado para a internet.
+Tudo funciona **no seu aparelho**, inclusive sem internet. Os projetos e as fotografias ficam no armazenamento do navegador (IndexedDB). Opcionalmente, ao entrar numa conta em **Sincronizar**, eles também são copiados para a nuvem para abrir no celular e em outros aparelhos (veja a seção 4.1). Sem login, nada é enviado para a internet.
 
 O primeiro projeto, **“Minha Residência — Jadson”**, é cadastrado automaticamente na primeira abertura.
 
@@ -62,6 +62,21 @@ Na primeira execução do Playwright em um computador novo, instale o navegador 
 Atalhos principais: `V` selecionar, `H` panorâmica, `W` parede, `R` ambiente (ou girar 90° com seleção), `M` medir, `D` porta, `J` janela, `Del` excluir, `Ctrl+D` duplicar, `L` bloquear, `Ctrl+Z`/`Ctrl+Y` desfazer/refazer, `Ctrl+S` salvar, `1`/`2`/`3` modos de visualização, `F` enquadrar, `F1` ajuda.
 
 ---
+
+### 4.1 Sincronização entre aparelhos (notebook ↔ celular)
+
+1. No notebook, toque no ícone de nuvem na barra superior (no celular: ícone de nuvem no topo ou **Mais → Sincronizar com outros aparelhos**).
+2. Na primeira vez, escolha **Criar conta** (e-mail e senha) e confirme pelo link enviado por e-mail. Depois use **Entrar** com a mesma conta nos dois aparelhos.
+3. A partir daí, cada alteração é salva primeiro no aparelho e enviada à nuvem em seguida. O outro aparelho recebe ao abrir o app, ao voltar para a aba ou em até 30 segundos.
+
+Como funciona:
+
+- Banco na nuvem: Supabase (projeto `casa-studio-ai`, plano gratuito). Cada projeto é guardado inteiro, como no arquivo `.casa.json`, na tabela `projects`; as fotografias ficam no bucket privado `project-images`. Regras de segurança (RLS) garantem que cada conta só vê os próprios dados.
+- O conteúdo do projeto não é alterado pela sincronização: medidas, elementos e marcações de provisório chegam exatamente como foram salvos.
+- Sem internet, o app continua funcionando e envia as alterações quando a conexão voltar.
+- Se o mesmo projeto for alterado em dois aparelhos antes de sincronizar, as duas versões são mantidas: a mais recente fica com o nome original e a outra aparece como “(cópia de conflito)”.
+- A cópia inicial da residência criada num aparelho novo, se não for editada, não é enviada; ao entrar na conta, o app abre os projetos que já estão na nuvem.
+- Configuração: `src/sync/config.ts` (URL e chave publicável do Supabase, que podem ser trocadas pelas variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`; `VITE_SYNC_DISABLED=1` desliga a sincronização). O app nativo em `mobile/` ainda não sincroniza.
 
 ## 5. Funcionalidades implementadas (Fase 1)
 
@@ -128,7 +143,7 @@ Para confirmar uma medida, edite o valor e use **“Marcar medidas e posição c
 - Há um único pavimento na interface, embora o modelo de dados já suporte vários.
 - A edição pelo 3D cobre seleção e arraste sobre o piso. Rotação e redimensionamento são feitos no 2D ou no painel.
 - A escala na barra inferior (1:N) é aproximada, considerando 96 dpi.
-- Os dados ficam no navegador em uso. Limpar os dados do site apaga os projetos, por isso exporte backups regularmente.
+- Sem login na sincronização, os dados ficam só no navegador em uso. Limpar os dados do site apaga os projetos, por isso entre numa conta ou exporte backups regularmente.
 - Colisões, circulação e sugestões são da Fase 2 e **não** foram implementadas.
 
 ## 9. Dependências
