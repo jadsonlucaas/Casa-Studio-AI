@@ -15,6 +15,7 @@ export function RoomShape({
   showDims,
   listening,
   onSelect,
+  onTouchSelect,
   onContext,
 }: {
   room: Room
@@ -25,6 +26,8 @@ export function RoomShape({
   showDims: boolean
   listening: boolean
   onSelect: (e: Konva.KonvaEventObject<MouseEvent>) => void
+  /** Toque: registra o ambiente como alvo do toque (a seleção acontece ao soltar sem arrastar). */
+  onTouchSelect?: () => void
   onContext: (e: Konva.KonvaEventObject<PointerEvent>) => void
 }) {
   const pts = room.polygon.flatMap((p) => [p.x, p.y])
@@ -46,6 +49,7 @@ export function RoomShape({
         dash={prov ? [4, 4] : undefined}
         listening={listening}
         onMouseDown={onSelect}
+        onTouchStart={onTouchSelect}
         onContextMenu={onContext}
       />
       <Text
@@ -109,6 +113,8 @@ export function WallShape({
   listening,
   onSelect,
   onSelectOpening,
+  onTouchSelect,
+  onTouchSelectOpening,
   onContext,
   onDragStart,
   onDragEnd,
@@ -128,6 +134,8 @@ export function WallShape({
   listening: boolean
   onSelect: (e: Konva.KonvaEventObject<MouseEvent>) => void
   onSelectOpening: (o: Opening, e: Konva.KonvaEventObject<MouseEvent>) => void
+  onTouchSelect?: () => void
+  onTouchSelectOpening?: (o: Opening) => void
   onContext: (e: Konva.KonvaEventObject<PointerEvent>, target: { type: 'wall' | 'opening'; id: string }) => void
   onDragStart: () => void
   onDragEnd: (dx: number, dy: number) => void
@@ -181,6 +189,7 @@ export function WallShape({
           dash={prov ? [5, 3] : undefined}
           strokeScaleEnabled={false}
           onMouseDown={onSelect}
+          onTouchStart={onTouchSelect}
           onContextMenu={(e) => onContext(e, { type: 'wall', id: wall.id })}
           hitStrokeWidth={6}
         />
@@ -212,6 +221,7 @@ export function WallShape({
               onOpeningDragEnd(o)
             }}
             onMouseDown={(e) => onSelectOpening(o, e)}
+            onTouchStart={() => onTouchSelectOpening?.(o)}
             onContextMenu={(e) => onContext(e, { type: 'opening', id: o.id })}
           >
             {/* área clicável do vão */}

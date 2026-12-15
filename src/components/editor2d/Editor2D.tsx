@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Layer, Line, Rect, Shape, Stage, Text, Transformer, Circle } from 'react-konva'
-import type Konva from 'konva'
+import Konva from 'konva'
 import { useProjectStore } from '../../store/projectStore'
 import { useUIStore } from '../../store/uiStore'
 import { usePrefsStore } from '../../store/uiStore'
@@ -66,6 +66,12 @@ export function Editor2D() {
   const [draft, setDraft] = useState<Point[]>([])
   const [hoverPt, setHoverPt] = useState<Point | null>(null)
   const panRef = useRef<{ sx: number; sy: number; vx: number; vy: number } | null>(null)
+  // Toque (celular/tablet): um dedo arrasta a planta, dois dedos aproximam; toque curto seleciona/desenha.
+  const touchRef = useRef<{ sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null)
+  const pinchRef = useRef<{ d0: number; zoom0: number; wx: number; wy: number } | null>(null)
+  const tapTarget = useRef<EntityRef | null>(null)
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
+  const [touchMode, setTouchMode] = useState(false)
   const dragRef = useRef<{ id: string; starts: Map<string, Point>; origin: Point } | null>(null)
   const endpointDrag = useRef<{ wallId: string; end: 'start' | 'end'; linked: { wallId: string; end: 'start' | 'end' }[] } | null>(null)
 
@@ -93,9 +99,14 @@ export function Editor2D() {
     const b = polygonBounds(pts)
     const w = el.clientWidth
     const h = el.clientHeight
-    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min((w - 120) / ((b.maxX - b.minX) * PIXELS_PER_METER), (h - 100) / ((b.maxY - b.minY) * PIXELS_PER_METER))))
+    // Telas estreitas: margens menores e espaço reservado embaixo para a paleta de ferramentas.
+    const narrow = w < 768
+    const mx = narrow ? 32 : 120
+    const top = narrow ? 24 : 50
+    const bottom = narrow ? 88 : 50
+    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min((w - mx) / ((b.maxX - b.minX) * PIXELS_PER_METER), (h - top - bottom) / ((b.maxY - b.minY) * PIXELS_PER_METER))))
     const sc = PIXELS_PER_METER * z
-    setView({ zoom: z, x: w / 2 - ((b.minX + b.maxX) / 2) * sc, y: h / 2 - ((b.minY + b.maxY) / 2) * sc })
+    setView({ zoom: z, x: w / 2 - ((b.minX + b.maxX) / 2) * sc, y: top + (h - top - bottom) / 2 - ((b.minY + b.maxY) / 2) * sc })
   }, [project])
 
   // Enquadra ao abrir um projeto
@@ -272,6 +283,10 @@ export function Editor2D() {
     if (e.evt.button !== 0 || panning) return
     const raw = pointerWorld()
     if (!raw) return
+    handleToolAt(raw)
+  }
+
+  const handleToolAt = (raw: Point) => {
     if (tool === 'wall' || tool === 'room' || tool === 'measure') {
       const p = snapPt(raw, draft[draft.length - 1])
       if (tool === 'measure') {
@@ -325,6 +340,77 @@ export function Editor2D() {
 
   const onDblClick = () => {
     if (draft.length && (tool === 'wall' || tool === 'room')) finishDraft()
+  }
+
+  // ---------- Toque ----------
+  const touchTarget = (ref: EntityRef) => () => {
+    if (!tapTarget.current) tapTarget.current = ref
+  }
+
+  const touchCenter = (t: TouchList) => {
+    const r = containerRef.current!.getBoundingClientRect()
+    return { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) }
+  }
+
+  const onStageTouchStart = (e: Konva.KonvaEventObject<TouchEvent>) => {
+    if (!touchMode) setTouchMode(true)
+    openContextMenu(null)
+    const t = e.evt.touches
+    if (t.length >= 2) {
+      // Segundo dedo: cancela arrastes e inicia a pinça.
+      stageRef.current?.find('Group').forEach((n) => n.isDragging() && n.stopDrag())
+      const c = touchCenter(t)
+      pinchRef.current = { d0: Math.max(c.d, 1), zoom0: view.zoom, wx: (c.x - view.x) / scale, wy: (c.y - view.y) / scale }
+      touchRef.current = null
+      tapTarget.current = null
+      return
+    }
+    touchRef.current = { sx: t[0].clientX, sy: t[0].clientY, vx: view.x, vy: view.y, moved: false }
+  }
+
+  const onStageTouchMove = (e: Konva.KonvaEventObject<TouchEvent>) => {
+    e.evt.preventDefault()
+    const t = e.evt.touches
+    const pin = pinchRef.current
+    if (pin && t.length >= 2) {
+      const c = touchCenter(t)
+      const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, (pin.zoom0 * c.d) / pin.d0))
+      const ns = PIXELS_PER_METER * z
+      setView({ zoom: z, x: c.x - pin.wx * ns, y: c.y - pin.wy * ns })
+      return
+    }
+    const tr = touchRef.current
+    if (!tr || t.length !== 1) return
+    const dx = t[0].clientX - tr.sx
+    const dy = t[0].clientY - tr.sy
+    if (!tr.moved && Math.hypot(dx, dy) < 8) return
+    tr.moved = true
+    if (Konva.isDragging()) return
+    setView((v) => ({ ...v, x: tr.vx + dx, y: tr.vy + dy }))
+  }
+
+  const onStageTouchEnd = (e: Konva.KonvaEventObject<TouchEvent>) => {
+    if (pinchRef.current) {
+      if (e.evt.touches.length < 2) pinchRef.current = null
+      touchRef.current = null
+      tapTarget.current = null
+      return
+    }
+    const tr = touchRef.current
+    const target = tapTarget.current
+    touchRef.current = null
+    tapTarget.current = null
+    if (!tr || tr.moved || Konva.isDragging()) return
+    // Toque curto
+    const r = containerRef.current!.getBoundingClientRect()
+    const raw = { x: (tr.sx - r.left - view.x) / scale, y: (tr.sy - r.top - view.y) / scale }
+    const now = Date.now()
+    const dbl = lastTap.current && now - lastTap.current.t < 350 && Math.hypot(tr.sx - lastTap.current.x, tr.sy - lastTap.current.y) < 24
+    lastTap.current = { t: now, x: tr.sx, y: tr.sy }
+    if (tool === 'select') return select(target ? [target] : [])
+    if (tool === 'pan') return
+    if (dbl && draft.length && (tool === 'wall' || tool === 'room')) return finishDraft()
+    handleToolAt(raw)
   }
 
   // ---------- Seleção de entidades ----------
@@ -502,7 +588,7 @@ export function Editor2D() {
   const cursorStyle = panning ? (panRef.current ? 'grabbing' : 'grab') : tool === 'select' ? 'default' : 'crosshair'
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-canvas" style={{ cursor: cursorStyle }} data-testid="editor-2d" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-canvas" style={{ cursor: cursorStyle, touchAction: 'none' }} data-testid="editor-2d" onContextMenu={(e) => e.preventDefault()}>
       <Stage
         ref={stageRef}
         width={size.w}
@@ -521,6 +607,9 @@ export function Editor2D() {
         }}
         onClick={onStageClick}
         onDblClick={onDblClick}
+        onTouchStart={onStageTouchStart}
+        onTouchMove={onStageTouchMove}
+        onTouchEnd={onStageTouchEnd}
       >
         <Layer listening={false}>{gridShape}</Layer>
         <Layer>
@@ -535,6 +624,7 @@ export function Editor2D() {
               showDims={s.showDimensions}
               listening={tool === 'select'}
               onSelect={(e) => selectRef({ type: 'room', id: r.id }, e)}
+              onTouchSelect={touchTarget({ type: 'room', id: r.id })}
               onContext={contextFor({ type: 'room', id: r.id })}
             />
           ))}
@@ -550,9 +640,11 @@ export function Editor2D() {
               selectedOpeningIds={selIds}
               listening={tool === 'select'}
               draggable={tool === 'select' && !panning && structureEditable && !w.locked && selIds.has(w.id)}
-              openingDraggable={(o) => tool === 'select' && !panning && structureEditable && !o.locked}
+              openingDraggable={(o) => tool === 'select' && !panning && structureEditable && !o.locked && (!touchMode || selIds.has(o.id))}
               onSelect={(e) => selectRef({ type: 'wall', id: w.id }, e)}
               onSelectOpening={(o, e) => selectRef({ type: 'opening', id: o.id }, e)}
+              onTouchSelect={touchTarget({ type: 'wall', id: w.id })}
+              onTouchSelectOpening={(o) => touchTarget({ type: 'opening', id: o.id })()}
               onContext={(e, t) => contextFor(t)(e)}
               onDragStart={() => checkpoint()}
               onDragEnd={(dx, dy) =>
@@ -590,9 +682,10 @@ export function Editor2D() {
                   y={it.position.y}
                   rotation={it.rotation}
                   visible={it.visible}
-                  draggable={tool === 'select' && !panning && editable}
+                  draggable={tool === 'select' && !panning && editable && (!touchMode || selIds.has(it.id))}
                   listening={tool === 'select'}
                   onMouseDown={(e) => selectRef({ type: 'item', id: it.id }, e)}
+                  onTouchStart={touchTarget({ type: 'item', id: it.id })}
                   onContextMenu={contextFor({ type: 'item', id: it.id })}
                   onDragStart={() => onItemDragStart(it)}
                   onDragMove={(e) => onItemDragMove(it, e.target)}
@@ -675,6 +768,7 @@ export function Editor2D() {
                 key={m.id}
                 id={`meas-${m.id}`}
                 onMouseDown={(e) => selectRef({ type: 'measurement', id: m.id }, e)}
+                onTouchStart={touchTarget({ type: 'measurement', id: m.id })}
                 onContextMenu={contextFor({ type: 'measurement', id: m.id })}
               >
                 <Line points={[m.a.x, m.a.y, m.b.x, m.b.y]} stroke={col} strokeWidth={sel ? 2.5 : 1.5} strokeScaleEnabled={false} hitStrokeWidth={10} />
