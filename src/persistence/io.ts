@@ -1,7 +1,9 @@
-import { EXPORT_FORMAT, ExportFileSchema, SCHEMA_VERSION, type ExportFile, type Project } from '../domain/schema'
-import { migrateAndValidate, ProjectValidationError } from '../domain/migrations'
-import { nowIso, uid } from '../domain/factory'
+import type { ExportFile, Project } from '../domain/schema'
+import { buildExportEnvelope, parseExport, reidentifyImported } from '../domain/exchange'
 import { getImage, putImage, saveProject } from './db'
+
+// Reexportados para manter a API pública deste módulo.
+export { exportFileName, parseExport } from '../domain/exchange'
 
 export const APP_ID = 'Casa Studio AI 0.1.0 (Fase 1)'
 
@@ -31,35 +33,7 @@ export async function buildExport(p: Project, includeImages = true): Promise<Exp
       if (blob) images.push({ id: img.id, dataUrl: await blobToDataUrl(blob) })
     }
   }
-  return { format: EXPORT_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), app: APP_ID, project: p, images }
-}
-
-export function exportFileName(p: Project) {
-  const slug = p.name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .toLowerCase()
-  return `${slug || 'projeto'}.casa.json`
-}
-
-/** Valida o texto de um arquivo exportado e devolve projeto + imagens (sem gravar). */
-export function parseExport(text: string): { project: Project; images: ExportFile['images'] } {
-  let json: unknown
-  try {
-    json = JSON.parse(text)
-  } catch {
-    throw new ProjectValidationError('O arquivo não é um JSON válido.')
-  }
-  const file = ExportFileSchema.safeParse(json)
-  if (!file.success) {
-    throw new ProjectValidationError('O arquivo não é uma exportação do Casa Studio AI.', file.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`))
-  }
-  const project = migrateAndValidate(file.data.project)
-  const known = new Set(project.referenceImages.map((i) => i.id))
-  const images = file.data.images.filter((i) => known.has(i.id))
-  return { project, images }
+  return buildExportEnvelope(p, images, APP_ID)
 }
 
 /**
@@ -67,15 +41,9 @@ export function parseExport(text: string): { project: Project; images: ExportFil
  * Fotografias recebem novos IDs para não colidir com projetos existentes.
  */
 export async function importProjectFromText(text: string): Promise<Project> {
-  const { project, images } = parseExport(text)
-  const idMap = new Map<string, string>()
-  for (const img of project.referenceImages) idMap.set(img.id, uid('img'))
-  const imported: Project = {
-    ...project,
-    id: uid('proj'),
-    updatedAt: nowIso(),
-    referenceImages: project.referenceImages.map((i) => ({ ...i, id: idMap.get(i.id)! })),
-  }
+  const parsed = parseExport(text)
+  const { project: imported, imageIdMap: idMap } = reidentifyImported(parsed.project)
+  const images = parsed.images
   for (const img of images) {
     const newId = idMap.get(img.id)
     if (newId) await putImage(newId, imported.id, dataUrlToBlob(img.dataUrl))

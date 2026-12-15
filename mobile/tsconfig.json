@@ -1,0 +1,27 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["jest", "node"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@shared/*": ["../src/*"],
+      "zod": ["./node_modules/zod"],
+      "polygon-clipping": ["./node_modules/polygon-clipping"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts", "../src/domain/**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "metro.config.js",
+    "jest.config.js",
+    "babel.config.js",
+    "eslint.config.js",
+    "scripts/**/*.js",
+    "android",
+    "ios"
+  ]
+}

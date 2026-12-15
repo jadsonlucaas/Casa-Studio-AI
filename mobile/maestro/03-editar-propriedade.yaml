@@ -1,0 +1,17 @@
+# Abre a lista de elementos, edita a largura da poltrona recém-criada e volta.
+appId: com.jadsonlucaas.casastudioai.preview
+---
+- launchApp
+- tapOn:
+    id: tab-library
+- tapOn:
+    id: lib-poltrona
+- tapOn:
+    id: open-properties
+- tapOn:
+    id: prop-width
+- eraseText
+- inputText: '0,90'
+- pressKey: Enter
+- assertVisible: '0,90'
+- back

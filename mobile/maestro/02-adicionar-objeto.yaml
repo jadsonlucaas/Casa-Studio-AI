@@ -1,0 +1,18 @@
+# Adiciona uma poltrona pela biblioteca, confere a seleção e desfaz.
+appId: com.jadsonlucaas.casastudioai.preview
+---
+- launchApp
+- tapOn:
+    id: tab-library
+- tapOn:
+    id: library-search
+- inputText: 'poltrona'
+- tapOn:
+    id: lib-poltrona
+- assertVisible:
+    id: plan-canvas
+- assertVisible: 'Poltrona'
+- tapOn:
+    id: undo
+- assertNotVisible:
+    id: open-properties

@@ -1,0 +1,22 @@
+# Abre o app (build de preview) e percorre as cinco abas principais.
+appId: com.jadsonlucaas.casastudioai.preview
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: plan-canvas
+- tapOn:
+    id: tab-3d
+- assertVisible: 'Perspectiva'
+- tapOn:
+    id: tab-library
+- assertVisible:
+    id: library-search
+- tapOn:
+    id: tab-photos
+- tapOn:
+    id: tab-project
+- assertVisible:
+    id: export
+- tapOn:
+    id: tab-plan

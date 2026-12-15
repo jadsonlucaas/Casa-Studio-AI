@@ -23,13 +23,14 @@
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/domain/` | Núcleo sem dependência de interface: `schema.ts` (Zod + tipos), `geometry.ts`, `snapping.ts`, `units.ts`, `catalog.ts`, `materials.ts`, `factory.ts`, `operations.ts`, `migrations.ts`, `seed.ts` (residência) |
+| `src/domain/` | Núcleo sem dependência de interface: `schema.ts` (Zod + tipos), `geometry.ts`, `snapping.ts`, `units.ts`, `catalog.ts`, `materials.ts`, `factory.ts`, `operations.ts`, `migrations.ts`, `seed.ts` (residência), `exchange.ts` (formato de exportação/importação, usado também pelo app mobile) |
 | `src/store/` | Zustand: `projectStore` (dados + histórico + salvamento), `uiStore` (interface, câmera e preferências separadas), `projectActions` (abrir/duplicar/alternativas/importar/exportar), `hooks` (ações de seleção, confirmação) |
 | `src/persistence/` | `db.ts` (Dexie) e `io.ts` (exportação e importação) |
 | `src/components/editor2d/` | Planta 2D (Konva) |
 | `src/components/viewer3d/` | Cena 3D gerada dos dados, materiais procedurais e itens paramétricos |
 | `src/components/panels/` | Painéis lateral, propriedades e fotografias |
 | `tests/unit`, `tests/e2e` | Vitest e Playwright |
+| `mobile/` | App nativo Expo (Android/iOS) que importa `src/domain` via `@shared/*`. Ver `docs/MOBILE_ARCHITECTURE.md` |
 
 ## Decisões técnicas
 
