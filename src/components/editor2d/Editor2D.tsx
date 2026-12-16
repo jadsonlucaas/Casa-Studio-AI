@@ -287,6 +287,7 @@ export function Editor2D() {
   }
 
   const handleToolAt = (raw: Point) => {
+    const tool = useUIStore.getState().tool
     if (tool === 'wall' || tool === 'room' || tool === 'measure') {
       const p = snapPt(raw, draft[draft.length - 1])
       if (tool === 'measure') {
@@ -415,7 +416,9 @@ export function Editor2D() {
 
   // ---------- Seleção de entidades ----------
   const selectRef = (ref: EntityRef, e: Konva.KonvaEventObject<MouseEvent>) => {
-    if (tool !== 'select' || e.evt.button !== 0 || panning) return
+    // Ferramenta lida no momento do evento: trocar de ferramenta (ex.: tecla V) e clicar logo em seguida
+    // não pode usar a ferramenta anterior, ainda presa na última renderização.
+    if (useUIStore.getState().tool !== 'select' || e.evt.button !== 0 || panning) return
     e.cancelBubble = true
     if (e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey) toggleSelect(ref)
     else if (!selIds.has(ref.id)) select([ref])
@@ -640,7 +643,7 @@ export function Editor2D() {
               selectedOpeningIds={selIds}
               listening={tool === 'select'}
               draggable={tool === 'select' && !panning && structureEditable && !w.locked && selIds.has(w.id)}
-              openingDraggable={(o) => tool === 'select' && !panning && structureEditable && !o.locked && (!touchMode || selIds.has(o.id))}
+              openingDraggable={(o) => tool === 'select' && !panning && isEditable(project, { type: 'opening', id: o.id }) && (!touchMode || selIds.has(o.id))}
               onSelect={(e) => selectRef({ type: 'wall', id: w.id }, e)}
               onSelectOpening={(o, e) => selectRef({ type: 'opening', id: o.id }, e)}
               onTouchSelect={touchTarget({ type: 'wall', id: w.id })}

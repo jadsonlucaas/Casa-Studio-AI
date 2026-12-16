@@ -1,7 +1,9 @@
-import { useState } from 'react'
-import { Cloud, CloudOff, Loader2, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Cloud, CloudOff, Loader2, RefreshCw, AlertTriangle, CheckCircle2, CopyPlus } from 'lucide-react'
 import { useUIStore } from '../store/uiStore'
-import { runSync, signIn, signOut, signUp, syncLabel, useSyncStore } from '../sync/syncStore'
+import { acknowledgeConflicts, runSync, signIn, signOut, signUp, syncLabel, useSyncStore } from '../sync/syncStore'
+import { confirmAction } from '../store/hooks'
+import { importLocalProjectsToAccount, listLocalOnlyProjects, openProjectById } from '../store/projectActions'
 import { Button, Dialog, Field, inputCls, cn } from './ui/primitives'
 
 export function SyncIcon({ size = 16 }: { size?: number }) {
@@ -11,6 +13,7 @@ export function SyncIcon({ size = 16 }: { size?: number }) {
   if (status === 'sincronizando') return <Loader2 size={size} className="animate-spin" />
   if (status === 'erro') return <AlertTriangle size={size} className="text-danger" />
   if (status === 'offline') return <CloudOff size={size} className="text-provisional" />
+  if (status === 'conflito' || status === 'pendente') return <Cloud size={size} className="text-provisional" />
   return <Cloud size={size} className="text-accent" />
 }
 
@@ -18,12 +21,15 @@ export function SyncDialog() {
   const open = useUIStore((s) => s.dialog === 'sync')
   const setDialog = useUIStore((s) => s.setDialog)
   const toast = useUIStore((s) => s.toast)
-  const { email, status, lastSyncAt, error, enabled } = useSyncStore()
+  const { email, status, lastSyncAt, error, enabled, pending, pendingImages, conflicts } = useSyncStore()
   const [mode, setMode] = useState<'entrar' | 'criar'>('entrar')
   const [form, setForm] = useState({ email: '', password: '' })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'erro' | 'info'; text: string } | null>(null)
-  const close = () => setDialog(null)
+  const close = () => {
+    acknowledgeConflicts()
+    setDialog(null)
+  }
 
   const submit = async () => {
     setBusy(true)
@@ -62,12 +68,19 @@ export function SyncDialog() {
                 {email}
               </div>
               <div className={cn('text-[12px] text-muted', status === 'erro' && 'text-danger')} data-testid="sync-status">
-                {syncLabel(status, email)}
+                {syncLabel(status, email, pending)}
                 {lastSyncAt && status !== 'sincronizando' ? ` · última às ${new Date(lastSyncAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}
               </div>
             </div>
           </div>
           {error && <p className="text-[12px] text-danger">{error}</p>}
+          {pendingImages > 0 && <p className="text-[12px] text-provisional" data-testid="sync-pending-images">{pendingImages} fotografia(s) ainda não baixada(s) neste aparelho. Nova tentativa automática.</p>}
+          {conflicts.length > 0 && (
+            <p className="rounded-md bg-provisional/10 px-2 py-1 text-[12px] text-provisional" data-testid="sync-conflicts">
+              {conflicts.length} conflito(s) na última sincronização. Nenhuma versão foi descartada: procure os projetos marcados como “(cópia de conflito)” em Projetos.
+            </p>
+          )}
+          <LocalImport />
           <p className="text-[12px] text-muted">
             Entre com esta mesma conta no notebook e no celular. Cada alteração é salva primeiro no aparelho e enviada à nuvem em seguida; o outro aparelho recebe ao abrir o app ou em até 30 segundos.
           </p>
@@ -138,5 +151,58 @@ export function SyncDialog() {
         </form>
       )}
     </Dialog>
+  )
+}
+
+/** Importação EXPLÍCITA (com confirmação) de projetos criados sem conta para a conta conectada. */
+function LocalImport() {
+  const open = useUIStore((s) => s.dialog === 'sync')
+  const toast = useUIStore((s) => s.toast)
+  const [items, setItems] = useState<{ id: string; name: string }[]>([])
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    listLocalOnlyProjects()
+      .then((l) => alive && setItems(l.map((x) => ({ id: x.id, name: x.name }))))
+      .catch(() => alive && setItems([]))
+    return () => {
+      alive = false
+    }
+  }, [open])
+  if (!items.length) return null
+  return (
+    <div className="rounded-lg border border-border p-3 text-[12px]" data-testid="sync-local-import">
+      <p className="mb-2 text-muted">
+        Este aparelho tem {items.length} projeto(s) criado(s) sem conta. Eles não são enviados automaticamente. Se quiser, importe uma cópia para esta conta.
+      </p>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        data-testid="sync-local-import-btn"
+        onClick={async () => {
+          const ok = await confirmAction({
+            title: 'Importar projetos para a conta',
+            message: `Copiar ${items.length} projeto(s) deste aparelho para a conta conectada? Os originais continuam no espaço sem conta. As cópias serão enviadas à nuvem.`,
+            confirmLabel: 'Importar cópias',
+          })
+          if (!ok) return
+          setBusy(true)
+          try {
+            const copies = await importLocalProjectsToAccount(items.map((i) => i.id))
+            if (copies[0]) await openProjectById(copies[0].id)
+            toast(`${copies.length} projeto(s) importado(s) para a conta.`, 'sucesso')
+            setItems([])
+          } catch (e) {
+            toast(e instanceof Error ? e.message : String(e), 'erro')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <CopyPlus size={14} /> Importar cópias para a conta
+      </Button>
+    </div>
   )
 }

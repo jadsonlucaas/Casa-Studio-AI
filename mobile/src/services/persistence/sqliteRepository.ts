@@ -1,12 +1,25 @@
 import * as SQLite from 'expo-sqlite'
 import { migrateAndValidate } from '@shared/domain/migrations'
+import { uid } from '@shared/domain/factory'
 import type { Project } from '@shared/domain/schema'
-import type { ProjectRepository, ProjectSummary } from './types'
+import {
+  ensureSqlSchema,
+  sqlDeleteProject,
+  sqlLocalVersion,
+  sqlPendingCount,
+  sqlSaveProject,
+  SqlSyncStore,
+  type SqlDatabase,
+  type SqlImageAccess,
+  type SqlParam,
+} from '@shared/sync/sqlStore'
+import { notifyLocalChange } from './changes'
+import type { ImageStore, NativeImage, ProjectRepository, ProjectSummary, SaveOptions, SaveResult } from './types'
 
-const DB_NAME = 'casa-studio-ai.db'
+export const LOCAL_DB_NAME = 'casa-studio-ai.db'
 
 /** Versão do esquema SQLite (independente do esquema do projeto, que é versionado pelo domínio). */
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 interface ProjectRow {
   id: string
@@ -17,42 +30,61 @@ interface ProjectRow {
   item_count: number
 }
 
+/** Adapta o expo-sqlite à interface mínima usada pelo código compartilhado. */
+function wrap(db: SQLite.SQLiteDatabase): SqlDatabase {
+  return {
+    execAsync: (sql) => db.execAsync(sql),
+    runAsync: (sql, ...params: SqlParam[]) => db.runAsync(sql, params),
+    getFirstAsync: <T>(sql: string, ...params: SqlParam[]) => db.getFirstAsync<T>(sql, params),
+    getAllAsync: <T>(sql: string, ...params: SqlParam[]) => db.getAllAsync<T>(sql, params),
+    withTransactionAsync: (fn) => db.withTransactionAsync(fn),
+  }
+}
+
+/** Fotografias do app vistas pela sincronização (base64). */
+export function imageAccess(images: ImageStore): SqlImageAccess<NativeImage> {
+  return {
+    async get(id) {
+      const r = await images.readBase64(id)
+      return r ? { base64: r.base64, type: r.mime, size: Math.floor((r.base64.length * 3) / 4) } : null
+    },
+    put: (id, projectId, img) => images.writeBase64(id, projectId, img.base64, img.type || 'image/jpeg'),
+    removeProject: (projectId) => images.removeProject(projectId),
+  }
+}
+
 /**
  * Banco local SQLite. Os projetos ficam como JSON validado (o mesmo formato da web),
- * com colunas auxiliares para listagem rápida sem desserializar todo o conteúdo.
+ * com colunas auxiliares para listagem rápida e o controle de sincronização da Fase 1.1.
+ * Cada identidade (sem conta / cada conta) tem o SEU arquivo de banco.
  */
 export class SQLiteProjectRepository implements ProjectRepository {
   private db: SQLite.SQLiteDatabase | null = null
-  private opening: Promise<SQLite.SQLiteDatabase> | null = null
+  private sql: SqlDatabase | null = null
+  private opening: Promise<SqlDatabase> | null = null
+  private readonly name: string
+  private readonly images: (() => ImageStore) | null
 
-  constructor(private readonly name = DB_NAME) {}
+  /** `images`: fotografias do mesmo espaço (usadas ao salvar uma cópia em conflito). */
+  constructor(name = LOCAL_DB_NAME, images: (() => ImageStore) | null = null) {
+    this.name = name
+    this.images = images
+  }
 
-  private async open(): Promise<SQLite.SQLiteDatabase> {
-    if (this.db) return this.db
+  private async open(): Promise<SqlDatabase> {
+    if (this.sql) return this.sql
     if (!this.opening) {
       this.opening = (async () => {
         const db = await SQLite.openDatabaseAsync(this.name)
-        await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
+        await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;')
+        const sql = wrap(db)
+        // v1 → v2: só ACRESCENTA tabelas de sincronização; nenhum projeto é alterado.
+        await ensureSqlSchema(sql)
         const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version')
-        const current = row?.user_version ?? 0
-        if (current < 1) {
-          await db.execAsync(`
-            CREATE TABLE IF NOT EXISTS projects (
-              id TEXT PRIMARY KEY NOT NULL,
-              name TEXT NOT NULL,
-              updated_at TEXT NOT NULL,
-              layout_label TEXT NOT NULL DEFAULT 'Original',
-              parent_project_id TEXT,
-              item_count INTEGER NOT NULL DEFAULT 0,
-              data TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_projects_updated ON projects(updated_at);
-            CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-          `)
-        }
-        if (current !== DB_VERSION) await db.execAsync(`PRAGMA user_version = ${DB_VERSION}`)
+        if ((row?.user_version ?? 0) !== DB_VERSION) await db.execAsync(`PRAGMA user_version = ${DB_VERSION}`)
         this.db = db
-        return db
+        this.sql = sql
+        return sql
       })()
     }
     return this.opening
@@ -62,36 +94,23 @@ export class SQLiteProjectRepository implements ProjectRepository {
     await this.open()
   }
 
-  async save(p: Project) {
-    const db = await this.open()
-    await db.runAsync(
-      `INSERT INTO projects (id, name, updated_at, layout_label, parent_project_id, item_count, data)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at,
-         layout_label = excluded.layout_label, parent_project_id = excluded.parent_project_id,
-         item_count = excluded.item_count, data = excluded.data`,
-      p.id,
-      p.name,
-      p.updatedAt,
-      p.layout.label,
-      p.layout.parentProjectId,
-      p.items.length,
-      JSON.stringify(p),
-    )
+  async save(p: Project, opts?: SaveOptions): Promise<SaveResult> {
+    const sql = await this.open()
+    const res = await sqlSaveProject(sql, p, { ...opts, newId: uid, images: this.images ? imageAccess(this.images()) : undefined })
+    if (!opts?.pristine) notifyLocalChange()
+    return res
   }
 
   async load(id: string) {
-    const db = await this.open()
-    const row = await db.getFirstAsync<{ data: string }>('SELECT data FROM projects WHERE id = ?', id)
+    const sql = await this.open()
+    const row = await sql.getFirstAsync<{ data: string }>('SELECT data FROM projects WHERE id = ?', id)
     if (!row) return null
     return migrateAndValidate(JSON.parse(row.data))
   }
 
   async list(): Promise<ProjectSummary[]> {
-    const db = await this.open()
-    const rows = await db.getAllAsync<ProjectRow>(
-      'SELECT id, name, updated_at, layout_label, parent_project_id, item_count FROM projects ORDER BY updated_at DESC',
-    )
+    const sql = await this.open()
+    const rows = await sql.getAllAsync<ProjectRow>('SELECT id, name, updated_at, layout_label, parent_project_id, item_count FROM projects ORDER BY updated_at DESC')
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -103,19 +122,19 @@ export class SQLiteProjectRepository implements ProjectRepository {
   }
 
   async count() {
-    const db = await this.open()
-    const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM projects')
+    const sql = await this.open()
+    const row = await sql.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM projects')
     return row?.n ?? 0
   }
 
   async remove(id: string) {
-    const db = await this.open()
-    await db.runAsync('DELETE FROM projects WHERE id = ?', id)
+    await sqlDeleteProject(await this.open(), id)
+    notifyLocalChange()
   }
 
   async getMeta<T>(key: string, fallback: T): Promise<T> {
-    const db = await this.open()
-    const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)
+    const sql = await this.open()
+    const row = await sql.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)
     if (!row) return fallback
     try {
       return JSON.parse(row.value) as T
@@ -125,11 +144,27 @@ export class SQLiteProjectRepository implements ProjectRepository {
   }
 
   async setMeta(key: string, value: unknown) {
-    const db = await this.open()
-    await db.runAsync(
-      'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      key,
-      JSON.stringify(value ?? null),
-    )
+    const sql = await this.open()
+    await sql.runAsync('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify(value ?? null))
+  }
+
+  async localVersion(id: string) {
+    return sqlLocalVersion(await this.open(), id)
+  }
+
+  async pendingCount() {
+    return sqlPendingCount(await this.open())
+  }
+
+  syncStore(images: ImageStore) {
+    return new SqlSyncStore<NativeImage>(() => this.open(), imageAccess(images))
+  }
+
+  async close() {
+    const db = this.db
+    this.db = null
+    this.sql = null
+    this.opening = null
+    await db?.closeAsync().catch(() => undefined)
   }
 }

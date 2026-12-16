@@ -51,6 +51,7 @@ function RootNavigator() {
         <Stack.Screen name="elements" options={{ title: 'Elementos do projeto' }} />
         <Stack.Screen name="photo/[id]" options={{ title: 'Fotografia' }} />
         <Stack.Screen name="about" options={{ title: 'Sobre e privacidade' }} />
+        <Stack.Screen name="account" options={{ title: 'Conta e sincronização' }} />
       </Stack>
     </>
   )

@@ -13,7 +13,10 @@ import { ItemMesh } from './ItemMesh'
 import { updateItem, isEditable } from '../../domain/operations'
 import { Button, Tip } from '../ui/primitives'
 import { WalkPad, type WalkInput } from '../mobile/WalkPad'
-import { walkStep } from '../../domain/walk'
+import { resolvePosition, walkCommand, walkStep, type WalkOptions } from '../../domain/walk'
+
+/** Na perspectiva interna, paredes, batentes, janelas e móveis cadastrados bloqueiam a passagem. */
+const WALK_OPTS: WalkOptions = { items: true }
 import { useIsMobile } from '../../hooks/useIsMobile'
 
 declare global {
@@ -170,15 +173,38 @@ function Scene({ project, keyboardActive, walkInput }: { project: Project; keybo
     }
   }, [cam.preset, cam.nonce, bounds, target])
 
+  // Última posição válida da câmera na perspectiva interna (base da colisão contínua).
+  const lastValid = useRef<{ x: number; y: number } | null>(null)
+
   // Aplica preset ao trocar
   useEffect(() => {
     const c = controls.current
     if (!c) return
-    c.target.set(...target)
-    c.object.position.set(...position)
-    c.object.lookAt(...target)
+    let pos = position
+    let tgt = target
+    if (cam.preset === 'interna') {
+      // Começa num ponto livre (fora de paredes e móveis), mantendo a direção do olhar.
+      const free = resolvePosition(project, { x: position[0], y: position[2] }, WALK_OPTS)
+      const dx = free.x - position[0]
+      const dz = free.y - position[2]
+      pos = [free.x, position[1], free.y]
+      tgt = [target[0] + dx, target[1], target[2] + dz]
+      lastValid.current = free
+    } else lastValid.current = null
+    c.target.set(...tgt)
+    c.object.position.set(...pos)
+    c.object.lookAt(...tgt)
     c.update()
-  }, [position, target])
+  }, [position, target]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Move a câmera (e o alvo) com o mecanismo único de colisão. */
+  const moveCamera = (c: OrbitControlsImpl, next: { x: number; y: number }) => {
+    const pos = c.object.position
+    const mv = new THREE.Vector3(next.x - pos.x, 0, next.y - pos.z)
+    pos.add(mv)
+    c.target.add(mv)
+    lastValid.current = { x: pos.x, y: pos.z }
+  }
 
   // Navegação pelo ambiente com setas (quando o mouse está sobre o 3D)
   useEffect(() => {
@@ -194,45 +220,58 @@ function Scene({ project, keyboardActive, walkInput }: { project: Project; keybo
       const dir = new THREE.Vector3().subVectors(c.target, c.object.position)
       dir.y = 0
       dir.normalize()
-      const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0))
       const step = e.shiftKey ? 0.5 : 0.15
-      const mv = new THREE.Vector3()
-      if (e.key === 'ArrowUp') mv.add(dir.multiplyScalar(step))
-      if (e.key === 'ArrowDown') mv.add(dir.multiplyScalar(-step))
-      if (e.key === 'ArrowLeft') mv.add(right.multiplyScalar(-step))
-      if (e.key === 'ArrowRight') mv.add(right.multiplyScalar(step))
-      c.object.position.add(mv)
-      c.target.add(mv)
+      const forward = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0
+      const strafe = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      if (cam.preset === 'interna') {
+        // Caminhando dentro da casa: mesmo mecanismo de colisão do joystick e do toque.
+        const pos = c.object.position
+        moveCamera(c, walkCommand(project, { x: pos.x, y: pos.z }, { x: dir.x, y: dir.z }, forward, strafe, step, WALK_OPTS))
+      } else {
+        // Vistas externas (câmera fora da casa): desloca a vista, sem colisão.
+        const right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0))
+        const mv = new THREE.Vector3().addScaledVector(dir, forward * step).addScaledVector(right, strafe * step)
+        c.object.position.add(mv)
+        c.target.add(mv)
+      }
       c.update()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [keyboardActive, cam.preset])
+  }, [keyboardActive, cam.preset, project]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Caminhada por toque (perspectiva interna): andar para frente/trás e virar, sem atravessar paredes
   useFrame((_, delta) => {
-    const inp = walkInput.current
     const c = controls.current
-    if (!c || cam.preset !== 'interna' || (!inp.x && !inp.y)) return
+    if (!c || cam.preset !== 'interna') return
+    const inp = walkInput.current
     const dt = Math.min(delta, 0.1)
     const pos = c.object.position
+    let changed = false
     if (inp.x) {
       const off = new THREE.Vector3().subVectors(c.target, pos)
       off.applyAxisAngle(new THREE.Vector3(0, 1, 0), -inp.x * 1.4 * dt)
       c.target.copy(pos).add(off)
+      changed = true
     }
     if (inp.y) {
       const dir = new THREE.Vector3().subVectors(c.target, pos)
       dir.y = 0
-      if (dir.lengthSq() > 1e-8) {
-        dir.normalize().multiplyScalar(inp.y * 1.2 * dt)
-        const next = walkStep(project, { x: pos.x, y: pos.z }, { x: pos.x + dir.x, y: pos.z + dir.z })
-        const mv = new THREE.Vector3(next.x - pos.x, 0, next.y - pos.z)
-        pos.add(mv)
-        c.target.add(mv)
-      }
+      moveCamera(c, walkCommand(project, { x: pos.x, y: pos.z }, { x: dir.x, y: dir.z }, Math.sign(inp.y), 0, Math.abs(inp.y) * 1.2 * dt, WALK_OPTS))
+      changed = true
     }
-    c.update()
+    // Guarda de colisão para QUALQUER outro deslocamento (girar/arrastar/rolar o mouse, inércia):
+    // o trajeto desde a última posição válida passa pela mesma colisão contínua.
+    const lv = lastValid.current
+    if (!lv) lastValid.current = resolvePosition(project, { x: pos.x, y: pos.z }, WALK_OPTS)
+    else if (Math.abs(pos.x - lv.x) > 1e-6 || Math.abs(pos.z - lv.y) > 1e-6) {
+      const ok = walkStep(project, lv, { x: pos.x, y: pos.z }, WALK_OPTS)
+      if (Math.abs(ok.x - pos.x) > 1e-6 || Math.abs(ok.y - pos.z) > 1e-6) {
+        moveCamera(c, ok)
+        changed = true
+      } else lastValid.current = ok
+    }
+    if (changed) c.update()
   })
 
   const isoZoom = 600 / Math.max(4, bounds.size * 1.6)

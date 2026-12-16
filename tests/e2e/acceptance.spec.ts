@@ -125,6 +125,8 @@ test.describe('Fase 1 — critérios de aceitação', () => {
     expect(Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y)).toBeCloseTo(2, 6)
     // Cotas dinâmicas: distâncias do móvel até as paredes
     await page.keyboard.press('v')
+    // A planta redesenha a área de clique dos objetos no quadro seguinte à troca de ferramenta.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     const mesa = await item(page, 'Mesa de jantar')
     await clickWorld(page, mesa.position.x, mesa.position.y)
     const tech = page.getByTestId('item-tech')
@@ -197,11 +199,27 @@ test.describe('Fase 1 — critérios de aceitação', () => {
     const mesa = await item(page, 'Mesa de jantar')
     const canvas = page.getByTestId('viewer-3d').locator('canvas')
     const box = (await canvas.boundingBox())!
-    // projeta a posição da mesa na tela usando a câmera atual
-    const screen = await page.evaluate(
-      ([x, z]) => (window as unknown as { __CASA_3D_PROJECT__: (x: number, y: number, z: number) => { x: number; y: number } }).__CASA_3D_PROJECT__(x, 0.76, z),
-      [mesa.position.x, mesa.position.y],
-    )
+    // projeta a posição da mesa na tela usando a câmera atual — depois que a câmera parar de se mover
+    // (a troca para a vista superior é animada; projetar no meio da transição erra o clique)
+    const project3d = () =>
+      page.evaluate(
+        ([x, z]) =>
+          new Promise<{ x: number; y: number }>((resolve) =>
+            requestAnimationFrame(() =>
+              resolve((window as unknown as { __CASA_3D_PROJECT__: (x: number, y: number, z: number) => { x: number; y: number } }).__CASA_3D_PROJECT__(x, 0.76, z)),
+            ),
+          ),
+        [mesa.position.x, mesa.position.y],
+      )
+    let screen = await project3d()
+    await expect
+      .poll(async () => {
+        const next = await project3d()
+        const still = Math.hypot(next.x - screen.x, next.y - screen.y) < 0.5
+        screen = next
+        return still
+      })
+      .toBe(true)
     const sx = box.x + screen.x
     const sy = box.y + screen.y
     await page.mouse.click(sx, sy) // seleciona
@@ -348,6 +366,8 @@ test.describe('Fase 1 — critérios de aceitação', () => {
     await page.getByTestId('btn-open').click()
     await expect(page.getByTestId('project-row')).toHaveCount(2)
     await page.getByTestId('project-row').filter({ hasText: 'Minha Residência — Jadson' }).filter({ hasNotText: 'Alternativa' }).getByTestId('project-open').click()
+    // Abrir é assíncrono (grava a alternativa editada antes de trocar): espera o projeto aberto mudar.
+    await expect.poll(async () => (await project(page)).id).toBe(original.id)
     const back = await project(page)
     expect(back.id).toBe(original.id)
     expect(back.items.find((i) => i.name === 'Mesa de jantar')!.position.x).toBe(mesa.position.x)

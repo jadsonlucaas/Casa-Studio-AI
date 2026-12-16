@@ -12,6 +12,7 @@ export function StatusBar() {
   const project = useProjectStore((s) => s.project)
   const saveState = useProjectStore((s) => s.saveState)
   const lastSavedAt = useProjectStore((s) => s.lastSavedAt)
+  const saveError = useProjectStore((s) => s.saveError)
   const apply = useProjectStore((s) => s.apply)
   const zoom = useUIStore((s) => s.zoom)
   const cursor = useUIStore((s) => s.cursor)
@@ -41,12 +42,12 @@ export function StatusBar() {
 
   const saveLabel =
     saveState === 'salvo'
-      ? `Salvo${lastSavedAt ? ' às ' + new Date(lastSavedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''}`
+      ? `Salvo localmente${lastSavedAt ? ' às ' + new Date(lastSavedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''}`
       : saveState === 'salvando'
         ? 'Salvando…'
         : saveState === 'pendente'
           ? 'Alterações pendentes…'
-          : 'Erro ao salvar'
+          : `Erro ao salvar — nova tentativa automática${saveError ? ` (${saveError})` : ''}`
 
   return (
     <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-border bg-panel px-3 text-[12px] text-muted" data-testid="statusbar">
