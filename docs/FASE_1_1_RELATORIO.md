@@ -162,11 +162,13 @@ Mapa dos testes T01–T30:
 
 Playwright (Chromium headless, 1 worker): **31 de 31 passaram** (4,0 min), incluindo T08, T11/T12, T15, T25, T27 e a regressão de medidas.
 
-## 14. CI (6) — **Implementado, aguardando validação**
+## 14. CI (6) — **Concluído e validado**
 
 Arquivo `.github/workflows/ci.yml`, jobs:
 `web` (typecheck, lint, unit, build) · `database` (Postgres 16 de serviço: migrações, concorrência real, RLS, sincronização web/nativo, T30) · `e2e` (Playwright) · `mobile` (typecheck, lint, Jest, bundles Android/iOS) · `audit` (npm audit, falha em alto/crítico).
-Nenhum segredo é usado. A primeira execução acontecerá no próprio PR.
+Nenhum segredo é usado. Os 5 jobs passaram no GitHub Actions no PR #5 (commit `b336ebe`).
+
+Ajustes feitos ao rodar no GitHub: (1) remoção do banco de teste só depois de as conexões fecharem (erro 57P01 no CI); (2) duas corridas em testes E2E antigos de aceitação, que falhavam também na `main` com o Chromium headless do CI (reproduzido localmente com o mesmo navegador).
 
 **Configuração para o dono do repositório** (não tenho permissão de administrador): em GitHub → Settings → Branches → Add rule para `main`: marcar "Require a pull request before merging", "Require status checks to pass" e selecionar `Web — typecheck, lint, unit, build`, `Banco — migrações, concorrência, RLS e sincronização`, `E2E (Playwright, Chromium)`, `App nativo — typecheck, lint, testes, bundles Android/iOS`, `Auditoria de dependências`; marcar "Require branches to be up to date".
 
@@ -174,6 +176,7 @@ Nenhum segredo é usado. A primeira execução acontecerá no próprio PR.
 
 - `tests/unit/sync.test.ts`: o teste antigo "ao conectar outra conta, os projetos locais são reenviados" afirmava o comportamento que causava o vazamento entre contas (P0-4). Foi substituído por um teste que exige o oposto (isolamento). O motivo está documentado no próprio arquivo.
 - `tests/e2e/sync.spec.ts`: a nuvem simulada passou a implementar o novo protocolo (funções com revisão) e múltiplas contas.
+- `tests/e2e/acceptance.spec.ts`: dois testes da Fase 1 tinham corridas que só apareciam com o navegador do CI (também falhavam na `main`). "gerencia projetos" passou a esperar a troca de projeto (`expect.poll`) e "mede distâncias" espera o quadro seguinte à troca de ferramenta antes de clicar. As verificações não foram relaxadas. O editor 2D também passou a ler a ferramenta atual no momento do clique.
 - Nenhum outro teste foi removido.
 
 ## 16. Homologação em aparelhos (7) — **pendente de validação pelo usuário**
@@ -206,7 +209,7 @@ O trabalho foi entregue em **um PR com commits separados por assunto**, em vez d
 
 - **R1** Migração não aplicada no Supabase real; até lá, a sincronização nova não funciona em produção (a antiga também deixará de funcionar depois de aplicada — publicar web e app juntos).
 - **R2** Nada testado em aparelho físico (iOS/Android) nem no Supabase real (bloqueado neste ambiente).
-- **R3** CI ainda não executado no GitHub; pode exigir ajustes de ambiente na primeira execução.
+- **R3** As regras de proteção da `main` (checks obrigatórios) ainda precisam ser ativadas pelo dono do repositório.
 - **R4** O diário em `localStorage` tem limite de ~5 MB por site; projetos muito grandes podem não caber no diário (a gravação principal no IndexedDB continua funcionando).
 - **R5** App nativo: 24 vulnerabilidades moderadas em dependências (ferramentas de build/teste do Expo e Jest; `css-what` via `react-native-svg`). A correção sugerida pelo npm é rebaixar o Expo para a versão 52, o que não é aceitável; acompanhar atualizações do Expo SDK.
 - **R6** Fotos removidas de um projeto que continua existindo permanecem no storage da conta (não vazam, mas ocupam espaço).
@@ -225,7 +228,7 @@ Critérios atendidos: correções P0 e P1 implementadas; testes automatizados ex
 
 Para passar a GO, faltam:
 1. Sua autorização para aplicar a migração no Supabase (de preferência primeiro numa branch de teste do Supabase, que pode ter custo — confirmar antes).
-2. CI verde no GitHub e regras de proteção da `main` configuradas.
+2. Regras de proteção da `main` configuradas (o CI já está verde).
 3. Roteiro da seção 16 executado por você no iPhone e no computador.
 
 Mesmo após GO, a Fase 2 só começa com sua autorização explícita.
