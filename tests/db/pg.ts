@@ -60,6 +60,13 @@ export async function createTestDatabase(migrations: string[] = migrationFiles()
     admin,
     async drop() {
       await pool.end()
+      // pool.end() pode resolver antes de o servidor fechar as conexões; esperar que saiam
+      // (em vez de derrubá-las com FORCE, o que gera erros não tratados nos clientes ainda encerrando).
+      for (let i = 0; i < 100; i++) {
+        const { rows } = await admin.query('select count(*)::int as n from pg_stat_activity where datname = $1', [name])
+        if (rows[0].n === 0) break
+        await new Promise((r) => setTimeout(r, 50))
+      }
       await admin.query(`drop database if exists ${name} with (force)`)
       await admin.end()
     },
