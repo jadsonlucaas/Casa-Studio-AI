@@ -166,9 +166,9 @@ Playwright (Chromium headless, 1 worker): **31 de 31 passaram** (4,0 min), inclu
 
 Arquivo `.github/workflows/ci.yml`, jobs:
 `web` (typecheck, lint, unit, build) · `database` (Postgres 16 de serviço: migrações, concorrência real, RLS, sincronização web/nativo, T30) · `e2e` (Playwright) · `mobile` (typecheck, lint, Jest, bundles Android/iOS) · `audit` (npm audit, falha em alto/crítico).
-Nenhum segredo é usado. Os 5 jobs passaram no GitHub Actions no PR #5 (commit `b336ebe`).
+Nenhum segredo é usado. Os 5 jobs passaram no GitHub Actions no PR #5 (último commit do PR).
 
-Ajustes feitos ao rodar no GitHub: (1) remoção do banco de teste só depois de as conexões fecharem (erro 57P01 no CI); (2) duas corridas em testes E2E antigos de aceitação, que falhavam também na `main` com o Chromium headless do CI (reproduzido localmente com o mesmo navegador).
+Ajustes feitos ao rodar no GitHub: (1) remoção do banco de teste só depois de as conexões fecharem (erro 57P01 no CI); (2) três corridas em testes E2E antigos de aceitação, que falhavam também na `main` com o Chromium headless do CI (reproduzido localmente com o mesmo navegador).
 
 **Configuração para o dono do repositório** (não tenho permissão de administrador): em GitHub → Settings → Branches → Add rule para `main`: marcar "Require a pull request before merging", "Require status checks to pass" e selecionar `Web — typecheck, lint, unit, build`, `Banco — migrações, concorrência, RLS e sincronização`, `E2E (Playwright, Chromium)`, `App nativo — typecheck, lint, testes, bundles Android/iOS`, `Auditoria de dependências`; marcar "Require branches to be up to date".
 
@@ -176,7 +176,7 @@ Ajustes feitos ao rodar no GitHub: (1) remoção do banco de teste só depois de
 
 - `tests/unit/sync.test.ts`: o teste antigo "ao conectar outra conta, os projetos locais são reenviados" afirmava o comportamento que causava o vazamento entre contas (P0-4). Foi substituído por um teste que exige o oposto (isolamento). O motivo está documentado no próprio arquivo.
 - `tests/e2e/sync.spec.ts`: a nuvem simulada passou a implementar o novo protocolo (funções com revisão) e múltiplas contas.
-- `tests/e2e/acceptance.spec.ts`: dois testes da Fase 1 tinham corridas que só apareciam com o navegador do CI (também falhavam na `main`). "gerencia projetos" passou a esperar a troca de projeto (`expect.poll`) e "mede distâncias" espera o quadro seguinte à troca de ferramenta antes de clicar. As verificações não foram relaxadas. O editor 2D também passou a ler a ferramenta atual no momento do clique.
+- `tests/e2e/acceptance.spec.ts`: três testes da Fase 1 tinham corridas que só apareciam com o navegador do CI (também falhavam na `main`). "gerencia projetos" passou a esperar a troca de projeto (`expect.poll`) "mede distâncias" espera o quadro seguinte à troca de ferramenta antes de clicar e "arrastar no 3D" espera a câmera parar antes de calcular o clique. As verificações não foram relaxadas. O editor 2D também passou a ler a ferramenta atual no momento do clique.
 - Nenhum outro teste foi removido.
 
 ## 16. Homologação em aparelhos (7) — **pendente de validação pelo usuário**
