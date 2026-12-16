@@ -349,6 +349,30 @@ test.describe('Fase 1 — critérios de aceitação', () => {
     await expect(page.getByTestId('project-row')).toHaveCount(2)
     await page.getByTestId('project-row').filter({ hasText: 'Minha Residência — Jadson' }).filter({ hasNotText: 'Alternativa' }).getByTestId('project-open').click()
     const back = await project(page)
+    if (back.id !== original.id) {
+      // Diagnóstico: o que está gravado no IndexedDB quando o projeto aberto não é o original.
+      const rows = await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const req = indexedDB.open('casa-studio-ai')
+            req.onsuccess = () => {
+              const tx = req.result.transaction(['projects', 'syncMeta', 'prefs'], 'readonly')
+              const out: Record<string, unknown> = {}
+              let n = 0
+              for (const s of ['projects', 'syncMeta', 'prefs']) {
+                const r = tx.objectStore(s).getAll()
+                r.onsuccess = () => {
+                  out[s] = (r.result as { id?: string; key?: string; name?: string; data?: { layout?: unknown } }[]).map((x) =>
+                    s === 'projects' ? { id: x.id, name: x.name, layout: x.data?.layout } : x,
+                  )
+                  if (++n === 3) resolve(out)
+                }
+              }
+            }
+          }),
+      )
+      console.log('DIAGNOSTICO', JSON.stringify({ original: original.id, alt: alt.id, back: back.id, rows }))
+    }
     expect(back.id).toBe(original.id)
     expect(back.items.find((i) => i.name === 'Mesa de jantar')!.position.x).toBe(mesa.position.x)
     // duplicar e excluir
