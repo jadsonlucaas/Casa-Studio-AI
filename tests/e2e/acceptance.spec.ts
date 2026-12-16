@@ -199,11 +199,27 @@ test.describe('Fase 1 — critérios de aceitação', () => {
     const mesa = await item(page, 'Mesa de jantar')
     const canvas = page.getByTestId('viewer-3d').locator('canvas')
     const box = (await canvas.boundingBox())!
-    // projeta a posição da mesa na tela usando a câmera atual
-    const screen = await page.evaluate(
-      ([x, z]) => (window as unknown as { __CASA_3D_PROJECT__: (x: number, y: number, z: number) => { x: number; y: number } }).__CASA_3D_PROJECT__(x, 0.76, z),
-      [mesa.position.x, mesa.position.y],
-    )
+    // projeta a posição da mesa na tela usando a câmera atual — depois que a câmera parar de se mover
+    // (a troca para a vista superior é animada; projetar no meio da transição erra o clique)
+    const project3d = () =>
+      page.evaluate(
+        ([x, z]) =>
+          new Promise<{ x: number; y: number }>((resolve) =>
+            requestAnimationFrame(() =>
+              resolve((window as unknown as { __CASA_3D_PROJECT__: (x: number, y: number, z: number) => { x: number; y: number } }).__CASA_3D_PROJECT__(x, 0.76, z)),
+            ),
+          ),
+        [mesa.position.x, mesa.position.y],
+      )
+    let screen = await project3d()
+    await expect
+      .poll(async () => {
+        const next = await project3d()
+        const still = Math.hypot(next.x - screen.x, next.y - screen.y) < 0.5
+        screen = next
+        return still
+      })
+      .toBe(true)
     const sx = box.x + screen.x
     const sy = box.y + screen.y
     await page.mouse.click(sx, sy) // seleciona
