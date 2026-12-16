@@ -125,6 +125,8 @@ test.describe('Fase 1 — critérios de aceitação', () => {
     expect(Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y)).toBeCloseTo(2, 6)
     // Cotas dinâmicas: distâncias do móvel até as paredes
     await page.keyboard.press('v')
+    // A planta redesenha a área de clique dos objetos no quadro seguinte à troca de ferramenta.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     const mesa = await item(page, 'Mesa de jantar')
     await clickWorld(page, mesa.position.x, mesa.position.y)
     const tech = page.getByTestId('item-tech')
@@ -348,31 +350,9 @@ test.describe('Fase 1 — critérios de aceitação', () => {
     await page.getByTestId('btn-open').click()
     await expect(page.getByTestId('project-row')).toHaveCount(2)
     await page.getByTestId('project-row').filter({ hasText: 'Minha Residência — Jadson' }).filter({ hasNotText: 'Alternativa' }).getByTestId('project-open').click()
+    // Abrir é assíncrono (grava a alternativa editada antes de trocar): espera o projeto aberto mudar.
+    await expect.poll(async () => (await project(page)).id).toBe(original.id)
     const back = await project(page)
-    if (back.id !== original.id) {
-      // Diagnóstico: o que está gravado no IndexedDB quando o projeto aberto não é o original.
-      const rows = await page.evaluate(
-        () =>
-          new Promise((resolve) => {
-            const req = indexedDB.open('casa-studio-ai')
-            req.onsuccess = () => {
-              const tx = req.result.transaction(['projects', 'syncMeta', 'prefs'], 'readonly')
-              const out: Record<string, unknown> = {}
-              let n = 0
-              for (const s of ['projects', 'syncMeta', 'prefs']) {
-                const r = tx.objectStore(s).getAll()
-                r.onsuccess = () => {
-                  out[s] = (r.result as { id?: string; key?: string; name?: string; data?: { layout?: unknown } }[]).map((x) =>
-                    s === 'projects' ? { id: x.id, name: x.name, layout: x.data?.layout } : x,
-                  )
-                  if (++n === 3) resolve(out)
-                }
-              }
-            }
-          }),
-      )
-      console.log('DIAGNOSTICO', JSON.stringify({ original: original.id, alt: alt.id, back: back.id, rows }))
-    }
     expect(back.id).toBe(original.id)
     expect(back.items.find((i) => i.name === 'Mesa de jantar')!.position.x).toBe(mesa.position.x)
     // duplicar e excluir
