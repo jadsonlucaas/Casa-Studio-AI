@@ -1,0 +1,131 @@
+# CI da Fase 1.1 — roda em todo pull request e em pushes para main.
+# Nenhum segredo é usado: os testes de banco rodam num Postgres 16 descartável (serviço do job),
+# nunca no projeto Supabase real.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web — typecheck, lint, unit, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Testes unitários (domínio, proteção, colisão, importação)
+        run: npx vitest run tests/unit
+      - name: Build web
+        run: npm run build
+
+  database:
+    name: Banco — migrações, concorrência, RLS e sincronização
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CASA_TEST_PG_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migrações + concorrência real + segurança (RLS, permissões, payloads)
+        run: npx vitest run tests/integration/server.test.ts
+      - name: Motor de sincronização contra o servidor de teste (web e SQLite nativo)
+        run: npx vitest run tests/integration/sync-engine.test.ts tests/integration/native-sync.test.ts
+      - name: Atualização com dados existentes (T30)
+        run: npx vitest run tests/integration/upgrade.test.ts
+
+  e2e:
+    name: E2E (Playwright, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright
+        run: npx playwright test --trace off
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
+  mobile:
+    name: App nativo — typecheck, lint, testes, bundles Android/iOS
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - name: Dependências da raiz (código compartilhado em src/)
+        run: npm ci
+        working-directory: .
+      - run: npm ci
+      - name: Typecheck, lint e testes
+        run: npm run verify
+      - name: Bundles Android e iOS (validação de empacotamento)
+        run: npx expo export --platform android --platform ios --output-dir dist-check
+        env:
+          CI: 1
+          EXPO_OFFLINE: 1
+
+  audit:
+    name: Auditoria de dependências
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Web (dependências de produção, falha em high/critical)
+        run: npm audit --omit=dev --audit-level=high
+      - name: App nativo (dependências de produção, falha em high/critical)
+        run: npm audit --omit=dev --audit-level=high
+        working-directory: mobile
