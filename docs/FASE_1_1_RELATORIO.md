@@ -12,7 +12,7 @@ Status usados (somente estes): **Concluído e validado** · **Implementado, agua
 
 A Fase 1.1 corrigiu os três problemas P0 (integridade da sincronização, isolamento entre contas e salvamento local) e os itens P1 (colisão 3D, proteção estrutural no domínio, sincronização no app nativo e revisão de segurança). As correções foram feitas sobre o código existente, sem reconstruir o sistema e sem alterar dados da residência.
 
-**Veredito: NO-GO para a Fase 2 neste momento** (detalhes na seção 20). O código está pronto para homologação, mas faltam três validações que não podem ser feitas por este ambiente: aplicação da migração no Supabase real (requer sua autorização), primeira execução do CI no GitHub e testes em aparelhos físicos.
+**Veredito: NO-GO para a Fase 2 neste momento** (detalhes na seção 20). Atualização de 2026-12-16: com sua autorização, a migração foi aplicada no Supabase real (dados conferidos antes e depois, sem alteração) e o CI do GitHub passou nos 5 jobs. Faltam as regras de proteção da `main` e os testes em aparelhos físicos.
 
 ## 2. Problemas encontrados e causa raiz
 
@@ -207,7 +207,8 @@ O trabalho foi entregue em **um PR com commits separados por assunto**, em vez d
 
 ## 18. Riscos residuais
 
-- **R1** Migração não aplicada no Supabase real; até lá, a sincronização nova não funciona em produção (a antiga também deixará de funcionar depois de aplicada — publicar web e app juntos).
+- **R1** Migração aplicada no Supabase real em 2026-12-16 (`casa_sync_revisions` e o complemento `casa_projects_revoke_truncate`, que retira o TRUNCATE que o papel `authenticated` ainda tinha por padrão). Conferido após aplicar: o único projeto continua com o mesmo conteúdo (mesmo md5 do campo `data`), `revision = 1`, não excluído; `authenticated` só tem SELECT na tabela; as duas funções são SECURITY DEFINER, executáveis só por `authenticated` (não por `anon`); bucket aceita só imagens. Versões antigas do app (abas abertas, app instalado antes) não conseguem mais gravar na nuvem até serem atualizadas; os dados delas ficam no aparelho.
+- **R1b** O Security Advisor do Supabase aponta "Leaked password protection" desativada (configuração do painel Auth, não do código) e marca como aviso as duas funções SECURITY DEFINER, que são intencionais (validam `auth.uid()` e o dono da linha).
 - **R2** Nada testado em aparelho físico (iOS/Android) nem no Supabase real (bloqueado neste ambiente).
 - **R3** As regras de proteção da `main` (checks obrigatórios) ainda precisam ser ativadas pelo dono do repositório.
 - **R4** O diário em `localStorage` tem limite de ~5 MB por site; projetos muito grandes podem não caber no diário (a gravação principal no IndexedDB continua funcionando).
@@ -224,10 +225,10 @@ O trabalho foi entregue em **um PR com commits separados por assunto**, em vez d
 
 **NO-GO** para iniciar a Fase 2 neste momento.
 
-Critérios atendidos: correções P0 e P1 implementadas; testes automatizados executados e aprovados (web, banco real de teste, app nativo, bundles); dados da residência preservados; nenhuma credencial administrativa adicionada; nada publicado em produção.
+Critérios atendidos: correções P0 e P1 implementadas; testes automatizados executados e aprovados (web, banco real de teste, app nativo, bundles); dados da residência preservados; nenhuma credencial administrativa adicionada; migração e merge feitos somente após sua autorização.
 
 Para passar a GO, faltam:
-1. Sua autorização para aplicar a migração no Supabase (de preferência primeiro numa branch de teste do Supabase, que pode ter custo — confirmar antes).
+1. ~~Autorização e aplicação da migração no Supabase~~ — feito em 2026-12-16.
 2. Regras de proteção da `main` configuradas (o CI já está verde).
 3. Roteiro da seção 16 executado por você no iPhone e no computador.
 

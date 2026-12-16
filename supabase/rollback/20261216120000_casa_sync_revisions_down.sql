@@ -9,7 +9,7 @@ drop function if exists public.casa_push_project(text, bigint, text, jsonb, uuid
 drop function if exists public.casa_delete_project(text, bigint, uuid);
 
 -- Restaura a escrita direta que a versão anterior usava (as políticas RLS originais continuam valendo).
-grant select, insert, update, delete on public.projects to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on public.projects to authenticated;
 
 update storage.buckets set allowed_mime_types = null where id = 'project-images';
 
