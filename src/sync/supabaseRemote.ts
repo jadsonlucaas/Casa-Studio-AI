@@ -4,7 +4,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Project } from '../domain/schema'
-import type { ImagePayload, RemoteRow, SyncRemote, WriteResult } from './core'
+import { UnreadableImageError, type ImagePayload, type RemoteRow, type SyncRemote, type WriteResult } from './core'
 
 export const IMAGES_BUCKET = 'project-images'
 
@@ -14,9 +14,23 @@ export interface ImageCodec<I extends ImagePayload> {
   fromDownload(data: Blob): Promise<I>
 }
 
+/**
+ * Web: envia os bytes (ArrayBuffer), e não o Blob. Com Blob o cliente do Supabase monta um FormData, e no
+ * Safari do iPhone um Blob lido do IndexedDB chega vazio ao servidor ("No content provided").
+ */
 export const blobCodec: ImageCodec<Blob> = {
-  toUpload: (b) => b,
+  toUpload: async (b) => {
+    try {
+      return await b.arrayBuffer()
+    } catch {
+      throw new UnreadableImageError()
+    }
+  },
   fromDownload: async (b) => b,
+}
+
+function byteLength(body: Blob | ArrayBuffer) {
+  return 'byteLength' in body ? body.byteLength : body.size
 }
 
 function fail(what: string, error: { message: string } | null): never {
@@ -59,6 +73,7 @@ export function createSupabaseRemote<I extends ImagePayload = Blob>(client: Supa
     },
     async uploadImage(id, img, mime) {
       const body = await codec.toUpload(img)
+      if (byteLength(body) === 0) throw new UnreadableImageError()
       const { error } = await client.storage.from(IMAGES_BUCKET).upload(path(id), body, { upsert: true, contentType: mime })
       if (error) fail('Falha ao enviar fotografia', error)
     },

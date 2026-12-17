@@ -5,6 +5,8 @@ import { syncOnce, type SyncRemote, type WriteResult } from '../../src/sync/engi
 import { createResidenceProject } from '../../src/domain/seed'
 import { addReferenceImage, updateItem } from '../../src/domain/operations'
 import type { Project } from '../../src/domain/schema'
+import { blobCodec, createSupabaseRemote } from '../../src/sync/supabaseRemote'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
  * Nuvem falsa em memória que segue o MESMO protocolo do servidor (revisão + opId).
@@ -197,5 +199,58 @@ describe('Sincronização entre aparelhos', () => {
       expect(other.rows.size).toBe(0)
       expect(await listProjects()).toEqual([])
     })
+  })
+
+  it('fotografia vazia neste aparelho não trava a sincronização e avisa uma única vez', async () => {
+    let p = createResidenceProject()
+    p = addReferenceImage(p, { id: 'img_vazia', type: 'referenceImage', name: 'Cozinha', roomId: null, mime: 'image/jpeg', size: 0, createdAt: p.createdAt, updatedAt: p.createdAt })
+    p = edited(p, 1.2)
+    await on(nb, async () => {
+      await putImage('img_vazia', p.id, new Blob([], { type: 'image/jpeg' }))
+      await saveProject(p)
+      const r1 = await syncOnce(cloud)
+      expect(r1.pushed).toEqual([p.id])
+      expect(r1.errors).toHaveLength(1)
+      expect(r1.errors[0].message).toMatch(/Cozinha/)
+      expect(cloud.images.has('img_vazia')).toBe(false)
+      const r2 = await syncOnce(cloud)
+      expect(r2.errors).toEqual([])
+    })
+    expect((cloud.rows.get(p.id)!.data as Project).items[0].width).toBe(1.2)
+  })
+})
+
+describe('Envio de fotografia ao Supabase', () => {
+  function fakeClient() {
+    const calls: { path: string; body: unknown; opts: unknown }[] = []
+    const client = {
+      storage: {
+        from: () => ({
+          upload: async (path: string, body: unknown, opts: unknown) => {
+            calls.push({ path, body, opts })
+            return { error: null }
+          },
+        }),
+      },
+    } as unknown as SupabaseClient
+    return { client, calls }
+  }
+
+  it('envia os bytes (ArrayBuffer), não o Blob — no Safari do iPhone o Blob chegava vazio', async () => {
+    const { client, calls } = fakeClient()
+    const remote = createSupabaseRemote(client, 'u1', blobCodec)
+    await remote.uploadImage('img_1', new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), 'image/png')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].path).toBe('u1/img_1')
+    expect(calls[0].body).toBeInstanceOf(ArrayBuffer)
+    expect(new Uint8Array(calls[0].body as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3]))
+    expect(calls[0].opts).toMatchObject({ contentType: 'image/png', upsert: true })
+  })
+
+  it('não envia fotografia vazia ao servidor', async () => {
+    const { client, calls } = fakeClient()
+    const remote = createSupabaseRemote(client, 'u1', blobCodec)
+    await expect(remote.uploadImage('img_2', new Blob([]), 'image/png')).rejects.toThrow(/vazia ou ilegível/)
+    expect(calls).toHaveLength(0)
   })
 })
