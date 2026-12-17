@@ -1,6 +1,7 @@
 import { createResidenceProject } from '../domain/seed'
 import { emptyProject, nowIso, uid } from '../domain/factory'
 import { cloneProject } from '../domain/operations'
+import { alignHouse } from '../domain/align'
 import type { Project } from '../domain/schema'
 import { activeSpace, CasaDB, copyImages, db, deleteProject, getLocalVersion, getPref, LEGACY_DB_NAME, listProjects, loadProject, openSpace, saveProject, setPref, spaceDbName, type SpaceId } from '../persistence/db'
 import { clearJournal, readJournal } from '../persistence/journal'
@@ -289,4 +290,26 @@ export async function importProjectFile(file: File) {
     ui.toast(msg, 'erro')
     return null
   }
+}
+
+/**
+ * "Alinhar casa": endireita e encaixa as paredes desenhadas à mão (ver domain/align.ts).
+ * Uma única etapa no histórico: Desfazer (Ctrl+Z) volta tudo.
+ */
+export function alignHouseNow() {
+  const ui = useUIStore.getState()
+  const st = useProjectStore.getState()
+  const p = st.project
+  if (!p) return
+  if (p.settings.structureLocked) return ui.toast('A estrutura está bloqueada. Desbloqueie para alinhar as paredes.', 'info')
+  const r = alignHouse(p)
+  if (!r.changedWallIds.length) return ui.toast('A casa já está alinhada: nenhuma parede precisou de ajuste.', 'info')
+  st.apply(() => r.project)
+  ui.select(r.changedWallIds.map((id) => ({ type: 'wall' as const, id })))
+  const cm = Math.max(1, Math.round(r.maxShift * 100))
+  const n = r.changedWallIds.length
+  ui.toast(
+    `${n} parede${n > 1 ? 's' : ''} alinhada${n > 1 ? 's' : ''} (maior ajuste: ${cm} cm). As paredes da casa com medidas confirmadas não foram alteradas. Para voltar, use Desfazer (Ctrl+Z).`,
+    'sucesso',
+  )
 }
