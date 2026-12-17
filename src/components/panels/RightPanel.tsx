@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -806,14 +806,20 @@ function RoomSizeSection({ room, project }: { room: Room; project: Project }) {
   const u = project.settings.unit
   const confirmed = isConfirmedRoom(room)
   const editable = isEditable(project, { type: 'room', id: room.id }) && !project.settings.structureLocked
+  const [withWalls, setWithWalls] = useState(true)
   const commit = (size: { width?: number; depth?: number }) => {
     const ui = useUIStore.getState()
-    const r = resizeRoom(project, room.id, size)
+    const r = resizeRoom(project, room.id, size, undefined, { withWalls })
     if (!r.ok) return ui.toast(r.reason, 'erro')
     if (!r.moved.length) return
     apply(() => r.project)
     const lados = r.moved.map((m) => `da ${m}`).join(' e ')
-    ui.toast(`Tamanho alterado: a parede ${lados} foi movida (com portas e janelas). Para voltar, use Desfazer (Ctrl+Z).`, 'sucesso')
+    ui.toast(
+      withWalls
+        ? `Tamanho alterado: a parede ${lados} foi movida (com portas e janelas). Para voltar, use Desfazer (Ctrl+Z).`
+        : `Tamanho alterado só no desenho do cômodo (lado: ${r.moved.join(' e ')}). As paredes não mudaram. Para voltar, use Desfazer (Ctrl+Z).`,
+      'sucesso',
+    )
   }
   return (
     <Section title="Tamanho do cômodo (medidas internas)">
@@ -829,12 +835,16 @@ function RoomSizeSection({ room, project }: { room: Room; project: Project }) {
               <LengthInput meters={rect.depth} unit={u} min={0.3} max={50} onCommit={(m) => commit({ depth: m })} disabled={!editable || confirmed} testId="room-depth" />
             </Field>
           </div>
+          <Toggle label="Levar as paredes junto" checked={withWalls} onChange={setWithWalls} disabled={!editable || confirmed} testId="room-size-walls" />
           <p className="text-[11px] text-muted" data-testid="room-size-help">
             {confirmed
               ? 'Medidas confirmadas: não são alteradas aqui.'
               : !editable
                 ? 'Cômodo ou estrutura bloqueados.'
-                : 'Move a parede da direita (ou de baixo) e leva junto as paredes encostadas e o cômodo vizinho. Paredes bloqueadas ou da casa com medidas confirmadas não se movem: nesse caso o lado oposto é que se move.'}
+                : withWalls
+                  ? 'Move a parede da direita (ou de baixo) e leva junto as paredes encostadas e o cômodo vizinho. Paredes bloqueadas ou da casa com medidas confirmadas não se movem: nesse caso o lado oposto é que se move.'
+                  : 'Muda só o desenho do cômodo (piso e área). As paredes ficam onde estão.'}
+            {!rect.exact && !confirmed && editable && ' O desenho está um pouco fora de esquadro: as medidas mostradas são a média de cada lado, e ao alterar ele vira um retângulo exato.'}
           </p>
         </>
       )}
