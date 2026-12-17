@@ -19,6 +19,7 @@ import { useProjectStore } from '../../store/projectStore'
 import { useUIStore } from '../../store/uiStore'
 import { deleteSelection, duplicateSelection, ensureEditable, rotateSelection, toggleLockSelection } from '../../store/hooks'
 import { alignItems, isEditable, setWallLength, updateItem, updateOpening, updateRoom, updateWall, removeEntities, type EntityRef } from '../../domain/operations'
+import { isConfirmedRoom, resizeRoom, roomRect } from '../../domain/roomResize'
 import { MATERIALS, getMaterial, type MaterialCategory } from '../../domain/materials'
 import { CATALOG, getCatalogEntry, SOFA_TYPE_LABEL } from '../../domain/catalog'
 import { addCatalogItem } from './LeftPanel'
@@ -768,6 +769,7 @@ function RoomProps({ room, project }: { room: Room; project: Project }) {
         <p className="text-[11px] text-muted">A área ocupada é a união das projeções dos objetos apoiados no piso (sobreposições não são contadas duas vezes).</p>
         <CommonFlags e={room} onToggle={(k, v) => set({ [k]: v }, true)} />
       </Section>
+      <RoomSizeSection room={room} project={project} />
       <Section title="Piso">
         <FinishEditor finish={room.floorFinish} categories={['piso']} onChange={(f) => set({ floorFinish: f })} disabled={!editable} testPrefix="floor" />
       </Section>
@@ -794,6 +796,49 @@ function RoomProps({ room, project }: { room: Room; project: Project }) {
         {!photos.length && <p className="text-[12px] text-muted">Nenhuma fotografia associada.</p>}
       </Section>
     </div>
+  )
+}
+
+/** Tamanho do cômodo (medidas internas): muda o cômodo e leva junto as paredes que o cercam. */
+function RoomSizeSection({ room, project }: { room: Room; project: Project }) {
+  const apply = useProjectStore((s) => s.apply)
+  const rect = roomRect(room)
+  const u = project.settings.unit
+  const confirmed = isConfirmedRoom(room)
+  const editable = isEditable(project, { type: 'room', id: room.id }) && !project.settings.structureLocked
+  const commit = (size: { width?: number; depth?: number }) => {
+    const ui = useUIStore.getState()
+    const r = resizeRoom(project, room.id, size)
+    if (!r.ok) return ui.toast(r.reason, 'erro')
+    if (!r.moved.length) return
+    apply(() => r.project)
+    const lados = r.moved.map((m) => `da ${m}`).join(' e ')
+    ui.toast(`Tamanho alterado: a parede ${lados} foi movida (com portas e janelas). Para voltar, use Desfazer (Ctrl+Z).`, 'sucesso')
+  }
+  return (
+    <Section title="Tamanho do cômodo (medidas internas)">
+      {!rect ? (
+        <p className="text-[12px] text-muted">O tamanho só pode ser definido em cômodos retangulares.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Largura (←→)">
+              <LengthInput meters={rect.width} unit={u} min={0.3} max={50} onCommit={(m) => commit({ width: m })} disabled={!editable || confirmed} testId="room-width" />
+            </Field>
+            <Field label="Comprimento (↑↓)">
+              <LengthInput meters={rect.depth} unit={u} min={0.3} max={50} onCommit={(m) => commit({ depth: m })} disabled={!editable || confirmed} testId="room-depth" />
+            </Field>
+          </div>
+          <p className="text-[11px] text-muted" data-testid="room-size-help">
+            {confirmed
+              ? 'Medidas confirmadas: não são alteradas aqui.'
+              : !editable
+                ? 'Cômodo ou estrutura bloqueados.'
+                : 'Move a parede da direita (ou de baixo) e leva junto as paredes encostadas e o cômodo vizinho. Paredes bloqueadas ou da casa com medidas confirmadas não se movem: nesse caso o lado oposto é que se move.'}
+          </p>
+        </>
+      )}
+    </Section>
   )
 }
 

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useProjectStore } from '../../store/projectStore'
 import { alignHouseNow } from '../../store/projectActions'
+import { roomRect } from '../../domain/roomResize'
 import { useUIStore, type LeftTab } from '../../store/uiStore'
 import { CATALOG, GROUP_LABEL, type CatalogEntry, type LibraryGroup } from '../../domain/catalog'
 import { MATERIALS, MATERIAL_CATEGORY_LABEL, finishFrom, type MaterialCategory } from '../../domain/materials'
@@ -186,7 +187,11 @@ function RoomsTab() {
             key={r.id}
             refx={{ type: 'room', id: r.id }}
             name={r.name}
-            sub={`${formatArea(st.area)} · livre ${formatArea(st.free)}`}
+            sub={(() => {
+              const rc = roomRect(r)
+              const dims = rc ? `${formatLength(rc.width, project.settings.unit)} × ${formatLength(rc.depth, project.settings.unit)} · ` : ''
+              return `${dims}${formatArea(st.area)} · livre ${formatArea(st.free)}`
+            })()}
             entity={r}
           />
         )
