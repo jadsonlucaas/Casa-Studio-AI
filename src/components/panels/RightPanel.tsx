@@ -39,6 +39,7 @@ import { formatArea, formatLength } from '../../domain/units'
 import {
   isProvisional,
   type Confirmation,
+  type CounterParams,
   type Existence,
   type Finish,
   type Item,
@@ -411,7 +412,7 @@ function ItemProps({ item, project }: { item: Item; project: Project }) {
             <LengthInput meters={item.height} unit={u} onCommit={(m) => set({ height: m })} disabled={!editable} testId="prop-height" />
           </Field>
         </div>
-        {item.sofa && itemFootprintDepth(item) !== item.depth && <p className="text-[11.5px] text-muted">Profundidade total ocupada: {formatLength(itemFootprintDepth(item), u)}</p>}
+        {(item.sofa || item.counter) && itemFootprintDepth(item) !== item.depth && <p className="text-[11.5px] text-muted">Profundidade total ocupada: {formatLength(itemFootprintDepth(item), u)}</p>}
       </Section>
       <Section title="Posição e rotação">
         <div className="grid grid-cols-2 gap-2">
@@ -431,6 +432,7 @@ function ItemProps({ item, project }: { item: Item; project: Project }) {
       </Section>
       {item.sofa && <SofaSection item={item} editable={editable} set={set} unit={u} />}
       {item.cabinetProposal && <CabinetSection item={item} editable={editable} set={set} />}
+      {item.catalogId === 'bancada' && <CounterSection item={item} editable={editable} set={set} unit={u} />}
       {shapeOf(item.catalogId) === 'cabinet' && <NicheSection item={item} editable={editable} set={set} unit={u} />}
       <Section title="Material e acabamento">
         <FinishEditor finish={item.finish} categories={['movel', 'parede', 'piso', 'esquadria']} onChange={(f) => set({ finish: f })} disabled={!editable} testPrefix="item" />
@@ -596,6 +598,65 @@ function CabinetSection({ item, editable, set }: { item: Item; editable: boolean
 }
 
 /** Nicho (vão aberto) em armários. */
+function CounterSection({ item, editable, set, unit }: { item: Item; editable: boolean; set: (p: Partial<Item>) => void; unit: Unit }) {
+  const c = item.counter
+  const isL = c?.layout === 'L'
+  const upd = (patch: Partial<CounterParams>) => c && set({ counter: { ...c, ...patch } })
+  return (
+    <Section title="Formato da bancada">
+      <Field label="Formato">
+        <Select<CounterParams['layout']>
+          value={isL ? 'L' : 'reta'}
+          disabled={!editable}
+          testId="counter-layout"
+          options={[
+            { value: 'reta', label: 'Reta' },
+            { value: 'L', label: 'Em L' },
+          ]}
+          onChange={(layout) => {
+            if (layout === 'reta') return set({ counter: undefined })
+            set({
+              counter: {
+                layout: 'L',
+                returnLength: c && c.returnLength > item.depth ? c.returnLength : Math.round((item.depth + 1.0) * 100) / 100,
+                returnWidth: c?.returnWidth ?? item.depth,
+                side: c?.side ?? 'direita',
+              },
+            })
+          }}
+        />
+      </Field>
+      {isL && c && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Comprimento do retorno">
+              <LengthInput meters={c.returnLength} unit={unit} min={item.depth + 0.05} max={6} onCommit={(m) => upd({ returnLength: m })} disabled={!editable} testId="counter-return-length" />
+            </Field>
+            <Field label="Largura do retorno">
+              <LengthInput meters={c.returnWidth} unit={unit} min={0.2} max={item.width} onCommit={(m) => upd({ returnWidth: m })} disabled={!editable} testId="counter-return-width" />
+            </Field>
+            <Field label="Lado do retorno">
+              <Select<CounterParams['side']>
+                value={c.side}
+                disabled={!editable}
+                testId="counter-side"
+                options={[
+                  { value: 'esquerda', label: 'Esquerda' },
+                  { value: 'direita', label: 'Direita' },
+                ]}
+                onChange={(side) => upd({ side })}
+              />
+            </Field>
+          </div>
+          <p className="text-[11px] text-muted">
+            "Largura" acima é o comprimento do lado principal (encostado no fundo) e "Profundidade" é a profundidade dele. O retorno é medido a partir do fundo, então inclui a profundidade do lado principal. Para mármore ou granito, escolha em "Material e acabamento".
+          </p>
+        </>
+      )}
+    </Section>
+  )
+}
+
 function NicheSection({ item, editable, set, unit }: { item: Item; editable: boolean; set: (p: Partial<Item>) => void; unit: Unit }) {
   const n = item.niche
   const upd = (patch: Partial<Niche>) => n && set({ niche: clampNiche(item, { ...n, ...patch }) })

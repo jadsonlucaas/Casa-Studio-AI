@@ -91,6 +91,7 @@ export function itemFootprintDepth(item: Item): number {
     }
     if (s.sofaType === 'L' || s.sofaType === 'chaise') return Math.max(item.depth, s.chaiseLength)
   }
+  if (item.counter?.layout === 'L') return Math.max(item.depth, item.counter.returnLength)
   return item.depth
 }
 
@@ -125,6 +126,33 @@ export function itemLocalFootprint(item: Item): Point[] {
       { x: w / 2, y: bodyBottom },
       { x: -w / 2 + chaiseW, y: bodyBottom },
       { x: -w / 2 + chaiseW, y: bottom },
+      { x: -w / 2, y: bottom },
+    ]
+  }
+  const c = item.counter
+  if (c?.layout === 'L' && c.returnLength > item.depth) {
+    // Fundo em -D/2; tampo principal com a profundidade do item; retorno até returnLength.
+    // "direita" = +X (olhando de frente para a bancada, de costas para a planta "de baixo").
+    const top = -D / 2
+    const mainBottom = top + item.depth
+    const bottom = top + c.returnLength
+    const rw = Math.min(w, c.returnWidth)
+    if (c.side === 'direita') {
+      return [
+        { x: -w / 2, y: top },
+        { x: w / 2, y: top },
+        { x: w / 2, y: bottom },
+        { x: w / 2 - rw, y: bottom },
+        { x: w / 2 - rw, y: mainBottom },
+        { x: -w / 2, y: mainBottom },
+      ]
+    }
+    return [
+      { x: -w / 2, y: top },
+      { x: w / 2, y: top },
+      { x: w / 2, y: mainBottom },
+      { x: -w / 2 + rw, y: mainBottom },
+      { x: -w / 2 + rw, y: bottom },
       { x: -w / 2, y: bottom },
     ]
   }

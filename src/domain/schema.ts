@@ -154,6 +154,18 @@ export const CabinetProposalSchema = z.object({
 })
 export type CabinetProposal = z.infer<typeof CabinetProposalSchema>
 
+/** Formato da bancada: reta ou em L (com retorno num dos lados). */
+export const CounterParamsSchema = z.object({
+  layout: z.enum(['reta', 'L']),
+  /** Comprimento total do retorno, medido da parede do fundo (≥ profundidade da bancada). */
+  returnLength: z.number().positive(),
+  /** Largura (profundidade) do retorno. */
+  returnWidth: z.number().positive(),
+  /** Lado do retorno, olhando de frente para a bancada. */
+  side: z.enum(['esquerda', 'direita']),
+})
+export type CounterParams = z.infer<typeof CounterParamsSchema>
+
 /** Nicho (vão aberto) num armário: medidas a partir do canto inferior esquerdo da frente. */
 export const NicheSchema = z.object({
   /** Distância da lateral esquerda do armário até o nicho. */
@@ -186,6 +198,8 @@ export const ItemSchema = BaseEntitySchema.extend({
   accentColor: z.string().optional(),
   sofa: SofaParamsSchema.optional(),
   cabinetProposal: CabinetProposalSchema.optional(),
+  /** Bancada: reta ou em L. Ausente = reta. */
+  counter: CounterParamsSchema.optional(),
   /** Nicho aberto (armários). Ausente = armário fechado. */
   niche: NicheSchema.optional(),
   /** Cantos arredondados (mesas etc.) em metros. */
