@@ -16,8 +16,10 @@ import {
   LockOpen,
   Eye,
   EyeOff,
+  Grid2x2Check,
 } from 'lucide-react'
 import { useProjectStore } from '../../store/projectStore'
+import { alignHouseNow } from '../../store/projectActions'
 import { useUIStore, type LeftTab } from '../../store/uiStore'
 import { CATALOG, GROUP_LABEL, type CatalogEntry, type LibraryGroup } from '../../domain/catalog'
 import { MATERIALS, MATERIAL_CATEGORY_LABEL, finishFrom, type MaterialCategory } from '../../domain/materials'
@@ -225,6 +227,15 @@ function WallsTab() {
           onClick={() => apply((p) => ({ ...p, settings: { ...p.settings, structureLocked: !p.settings.structureLocked } }))}
         >
           {s.structureLocked ? <Lock size={14} /> : <LockOpen size={14} />} {s.structureLocked ? 'Estrutura bloqueada' : 'Bloquear estrutura (paredes)'}
+        </Button>
+        <Button
+          variant="outline"
+          data-testid="align-house-btn"
+          disabled={s.structureLocked}
+          title="Endireita paredes quase retas, alinha com a casa e fecha os cantos. Paredes da casa com medidas confirmadas e paredes bloqueadas não mudam."
+          onClick={alignHouseNow}
+        >
+          <Grid2x2Check size={14} /> Alinhar casa
         </Button>
       </div>
       {project.walls.map((w) => (

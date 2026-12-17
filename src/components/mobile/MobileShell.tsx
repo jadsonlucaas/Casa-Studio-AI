@@ -12,6 +12,7 @@ import {
   FolderOpen,
   GitBranchPlus,
   Grid3x3,
+  Grid2x2Check,
   HelpCircle,
   Home,
   Lock,
@@ -34,7 +35,7 @@ import {
 } from 'lucide-react'
 import { useProjectStore } from '../../store/projectStore'
 import { usePrefsStore, useUIStore } from '../../store/uiStore'
-import { createLayoutAlternative, exportCurrentProject, importProjectFile } from '../../store/projectActions'
+import { alignHouseNow, createLayoutAlternative, exportCurrentProject, importProjectFile } from '../../store/projectActions'
 import { deleteSelection, duplicateSelection, rotateSelection } from '../../store/hooks'
 import { findEntity } from '../../domain/operations'
 import type { Unit } from '../../domain/schema'
@@ -265,6 +266,17 @@ function MenuSheetBody() {
         right={<Switch on={s.structureLocked} />}
         testId="toggle-structure-lock"
       />
+      {!s.structureLocked && (
+        <MenuRow
+          icon={<Grid2x2Check size={20} />}
+          label="Alinhar casa"
+          onClick={() => {
+            setSheet(null)
+            alignHouseNow()
+          }}
+          testId="align-house"
+        />
+      )}
       <label className="flex min-h-12 items-center gap-3 px-4 text-[15px]">
         <span className="w-5 text-center text-[13px] font-semibold text-muted">m</span>
         <span className="flex-1">Unidade de medida</span>
