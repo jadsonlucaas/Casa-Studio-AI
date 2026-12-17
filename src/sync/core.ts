@@ -122,6 +122,17 @@ export interface SyncResult {
   pendingImages: number
 }
 
+/**
+ * A fotografia guardada neste aparelho está vazia ou não pôde ser lida (acontece no Safari do iPhone com
+ * arquivos guardados no IndexedDB). Não é falha da nuvem: o projeto segue sendo enviado sem ela.
+ */
+export class UnreadableImageError extends Error {
+  constructor(message = 'Fotografia vazia ou ilegível neste aparelho.') {
+    super(message)
+    this.name = 'UnreadableImageError'
+  }
+}
+
 export class SyncCancelledError extends Error {
   constructor() {
     super('Sincronização cancelada.')
@@ -178,13 +189,27 @@ export async function syncOnce<I extends ImagePayload = Blob>(remote: SyncRemote
   /* ---- fotografias ---- */
 
   async function uploadImages(p: Project) {
+    let pendingIds: Set<string> | null = null
     for (const img of p.referenceImages) {
       check()
       if (await local.isImageSynced(img.id)) continue
       const blob = await local.getImage(img.id)
       if (!blob) continue // ainda pendente de download neste aparelho: já está na nuvem.
-      await remote.uploadImage(img.id, blob, img.mime || blob.type || 'image/jpeg')
-      await local.markImageSynced(img.id)
+      try {
+        if (blob.size === 0) throw new UnreadableImageError()
+        await remote.uploadImage(img.id, blob, img.mime || blob.type || 'image/jpeg')
+        await local.markImageSynced(img.id)
+      } catch (e) {
+        if (!(e instanceof UnreadableImageError)) throw e
+        // Cópia local estragada: não trava o projeto. Fica pendente (recupera da nuvem se lá existir)
+        // e o aviso aparece uma única vez, não a cada sincronização.
+        pendingIds ??= new Set((await local.listPendingImages()).map((x) => x.id))
+        if (!pendingIds.has(img.id)) {
+          await local.setImagePending(img.id, p.id, true)
+          pendingIds.add(img.id)
+          result.errors.push({ id: p.id, message: `Fotografia "${img.name}" está vazia ou ilegível neste aparelho e não foi enviada. O projeto foi sincronizado sem ela; se faltar, adicione a foto de novo.` })
+        }
+      }
     }
   }
 
@@ -192,7 +217,7 @@ export async function syncOnce<I extends ImagePayload = Blob>(remote: SyncRemote
   async function downloadImages(p: Project, sourceIds?: Map<string, string>) {
     for (const img of p.referenceImages) {
       check()
-      if (await local.getImage(img.id)) {
+      if (((await local.getImage(img.id))?.size ?? 0) > 0) {
         if (!sourceIds) await local.markImageSynced(img.id)
         await local.setImagePending(img.id, p.id, false)
         continue
@@ -200,7 +225,8 @@ export async function syncOnce<I extends ImagePayload = Blob>(remote: SyncRemote
       const src = sourceIds?.get(img.id) ?? img.id
       let blob: I | null = null
       try {
-        blob = (await local.getImage(src)) ?? (await remote.downloadImage(src))
+        const own = await local.getImage(src)
+        blob = own && own.size > 0 ? own : await remote.downloadImage(src)
       } catch (e) {
         if (opts.signal?.aborted) throw new SyncCancelledError()
         blob = null
@@ -440,7 +466,7 @@ export async function syncOnce<I extends ImagePayload = Blob>(remote: SyncRemote
   for (const pend of await local.listPendingImages()) {
     check()
     await guard(pend.projectId, async () => {
-      if (await local.getImage(pend.id)) {
+      if (((await local.getImage(pend.id))?.size ?? 0) > 0) {
         await local.setImagePending(pend.id, pend.projectId, false)
         return
       }
