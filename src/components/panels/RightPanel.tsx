@@ -21,7 +21,8 @@ import { deleteSelection, duplicateSelection, ensureEditable, rotateSelection, t
 import { alignItems, isEditable, setWallLength, updateItem, updateOpening, updateRoom, updateWall, removeEntities, type EntityRef } from '../../domain/operations'
 import { isConfirmedRoom, resizeRoom, roomRect } from '../../domain/roomResize'
 import { MATERIALS, getMaterial, type MaterialCategory } from '../../domain/materials'
-import { CATALOG, getCatalogEntry, SOFA_TYPE_LABEL } from '../../domain/catalog'
+import { CATALOG, getCatalogEntry, shapeOf, SOFA_TYPE_LABEL } from '../../domain/catalog'
+import { clampNiche, defaultNiche } from '../../domain/niche'
 import { addCatalogItem } from './LeftPanel'
 import {
   distance,
@@ -41,10 +42,12 @@ import {
   type Existence,
   type Finish,
   type Item,
+  type Niche,
   type Opening,
   type Project,
   type Room,
   type SofaParams,
+  type Unit,
   type Verification,
   type Wall,
   type WallFace,
@@ -428,6 +431,7 @@ function ItemProps({ item, project }: { item: Item; project: Project }) {
       </Section>
       {item.sofa && <SofaSection item={item} editable={editable} set={set} unit={u} />}
       {item.cabinetProposal && <CabinetSection item={item} editable={editable} set={set} />}
+      {shapeOf(item.catalogId) === 'cabinet' && <NicheSection item={item} editable={editable} set={set} unit={u} />}
       <Section title="Material e acabamento">
         <FinishEditor finish={item.finish} categories={['movel', 'parede', 'piso', 'esquadria']} onChange={(f) => set({ finish: f })} disabled={!editable} testPrefix="item" />
         <Field label="Acabamento (descrição)">
@@ -585,6 +589,36 @@ function CabinetSection({ item, editable, set }: { item: Item; editable: boolean
               <NumberInput value={c.glasses} min={0} max={60} onCommit={(n) => upd({ glasses: Math.round(n) })} disabled={!editable} />
             </Field>
           </div>
+        </>
+      )}
+    </Section>
+  )
+}
+
+/** Nicho (vão aberto) em armários. */
+function NicheSection({ item, editable, set, unit }: { item: Item; editable: boolean; set: (p: Partial<Item>) => void; unit: Unit }) {
+  const n = item.niche
+  const upd = (patch: Partial<Niche>) => n && set({ niche: clampNiche(item, { ...n, ...patch }) })
+  return (
+    <Section title="Nicho (vão aberto)">
+      <Toggle label="Abrir um nicho no armário" checked={!!n} onChange={(b) => set({ niche: b ? defaultNiche(item) : undefined })} disabled={!editable} testId="niche-enabled" />
+      {n && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Largura do nicho">
+              <LengthInput meters={n.width} unit={unit} min={0.05} max={item.width} onCommit={(m) => upd({ width: m })} disabled={!editable} testId="niche-width" />
+            </Field>
+            <Field label="Altura do nicho">
+              <LengthInput meters={n.height} unit={unit} min={0.05} max={item.height} onCommit={(m) => upd({ height: m })} disabled={!editable} testId="niche-height" />
+            </Field>
+            <Field label="Distância da esquerda">
+              <LengthInput meters={n.left} unit={unit} min={0} max={item.width} onCommit={(m) => upd({ left: m })} disabled={!editable} testId="niche-left" />
+            </Field>
+            <Field label="Altura da base do nicho">
+              <LengthInput meters={n.bottom} unit={unit} min={0} max={item.height} onCommit={(m) => upd({ bottom: m })} disabled={!editable} testId="niche-bottom" />
+            </Field>
+          </div>
+          <p className="text-[11px] text-muted">Medidas a partir do canto inferior esquerdo da frente do armário. O nicho é aberto na frente, com fundo fechado, e as portas se ajustam em volta dele.</p>
         </>
       )}
     </Section>

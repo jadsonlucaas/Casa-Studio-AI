@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { shapeOf } from '../../domain/catalog'
+import { cabinetPieces } from '../../domain/niche'
 import { itemFootprintDepth, itemLocalFootprint } from '../../domain/geometry'
 import type { Item } from '../../domain/schema'
 import { makeMaterial } from './materials3d'
@@ -22,7 +23,7 @@ export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) 
   useEffect(() => () => [main, accent, dark, glass].forEach((m) => { m.map?.dispose(); m.dispose() }), [main, accent, dark, glass])
 
   const box = (key: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, mat: THREE.Material = main) => (
-    <mesh key={key} position={[x, y, z]} castShadow receiveShadow material={mat}>
+    <mesh key={key} name={key === 'nicheBack' ? `niche-${item.id}` : undefined} position={[x, y, z]} castShadow receiveShadow material={mat}>
       <boxGeometry args={[Math.max(0.001, sx), Math.max(0.001, sy), Math.max(0.001, sz)]} />
     </mesh>
   )
@@ -96,12 +97,7 @@ export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) 
       parts.push(box('p2', w / 4, h + 0.05, -d / 2 + 0.25, w / 2 - 0.12, 0.1, 0.32, glassless('#ffffff')))
       break
     case 'cabinet': {
-      parts.push(box('body', 0, h / 2, 0, w, h, d))
-      const doors = Math.max(1, Math.round(w / 0.45))
-      for (let i = 0; i < doors; i++) {
-        const dw = w / doors
-        parts.push(box(`door${i}`, -w / 2 + dw * (i + 0.5), h / 2, d / 2 + 0.005, dw - 0.01, h - 0.02, 0.01, item.accentColor ? accent : main))
-      }
+      for (const pc of cabinetPieces(w, h, d, item.niche)) parts.push(box(pc.key, pc.x, pc.y, pc.z, pc.sx, pc.sy, pc.sz, pc.role === 'door' && item.accentColor ? accent : main))
       break
     }
     case 'shelf': {

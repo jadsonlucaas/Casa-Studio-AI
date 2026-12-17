@@ -154,6 +154,17 @@ export const CabinetProposalSchema = z.object({
 })
 export type CabinetProposal = z.infer<typeof CabinetProposalSchema>
 
+/** Nicho (vão aberto) num armário: medidas a partir do canto inferior esquerdo da frente. */
+export const NicheSchema = z.object({
+  /** Distância da lateral esquerda do armário até o nicho. */
+  left: z.number().min(0),
+  width: z.number().positive(),
+  /** Altura da base do nicho, medida a partir da base do armário. */
+  bottom: z.number().min(0),
+  height: z.number().positive(),
+})
+export type Niche = z.infer<typeof NicheSchema>
+
 export const ItemSchema = BaseEntitySchema.extend({
   type: z.literal('item'),
   kind: ItemKindSchema,
@@ -175,6 +186,8 @@ export const ItemSchema = BaseEntitySchema.extend({
   accentColor: z.string().optional(),
   sofa: SofaParamsSchema.optional(),
   cabinetProposal: CabinetProposalSchema.optional(),
+  /** Nicho aberto (armários). Ausente = armário fechado. */
+  niche: NicheSchema.optional(),
   /** Cantos arredondados (mesas etc.) em metros. */
   cornerRadius: z.number().min(0).default(0),
 })
