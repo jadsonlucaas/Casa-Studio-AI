@@ -179,7 +179,12 @@ Ajustes feitos ao rodar no GitHub: (1) remoção do banco de teste só depois de
 - `tests/e2e/acceptance.spec.ts`: três testes da Fase 1 tinham corridas que só apareciam com o navegador do CI (também falhavam na `main`). "gerencia projetos" passou a esperar a troca de projeto (`expect.poll`) "mede distâncias" espera o quadro seguinte à troca de ferramenta antes de clicar e "arrastar no 3D" espera a câmera parar antes de calcular o clique. As verificações não foram relaxadas. O editor 2D também passou a ler a ferramenta atual no momento do clique.
 - Nenhum outro teste foi removido.
 
-## 16. Homologação em aparelhos (7) — **pendente de validação pelo usuário**
+## 16. Homologação em aparelhos (7) — **web aprovado pelo usuário; app nativo pendente de validação pelo usuário**
+
+**Resultado informado pelo usuário em 2026-12-17:** os 8 passos abaixo foram executados na versão web de produção (Safari do iPhone e computador) e **passaram**. O app nativo (Expo Go) ainda não foi testado: o usuário estava num computador corporativo, onde não deve instalar ferramentas; fica para o computador pessoal.
+
+Observação da homologação web: numa ocasião, uma alteração no projeto "Minha Residência" ficou salva localmente, mas só subiu para a nuvem depois de o usuário clicar em "Sincronizar" (o botão mostrava a nuvem riscada). Nenhum dado foi perdido. Fica registrado para investigação caso se repita.
+
 
 Nenhum teste foi feito em aparelho físico. Emuladores não estavam disponíveis neste ambiente. Roteiro sugerido (iPhone primeiro):
 
@@ -210,7 +215,7 @@ O trabalho foi entregue em **um PR com commits separados por assunto**, em vez d
 - **R1** Migração aplicada no Supabase real em 2026-12-16 (`casa_sync_revisions` e o complemento `casa_projects_revoke_truncate`, que retira o TRUNCATE que o papel `authenticated` ainda tinha por padrão). Conferido após aplicar: o único projeto continua com o mesmo conteúdo (mesmo md5 do campo `data`), `revision = 1`, não excluído; `authenticated` só tem SELECT na tabela; as duas funções são SECURITY DEFINER, executáveis só por `authenticated` (não por `anon`); bucket aceita só imagens. Versões antigas do app (abas abertas, app instalado antes) não conseguem mais gravar na nuvem até serem atualizadas; os dados delas ficam no aparelho.
 - **R1b** O Security Advisor do Supabase aponta "Leaked password protection" desativada (configuração do painel Auth, não do código) e marca como aviso as duas funções SECURITY DEFINER, que são intencionais (validam `auth.uid()` e o dono da linha).
 - **R2** Nada testado em aparelho físico (iOS/Android) nem no Supabase real (bloqueado neste ambiente).
-- **R3** As regras de proteção da `main` (checks obrigatórios) ainda precisam ser ativadas pelo dono do repositório.
+- **R3** Proteção da `main` ativada pelo dono em 2026-12-16 (ruleset `main`).
 - **R4** O diário em `localStorage` tem limite de ~5 MB por site; projetos muito grandes podem não caber no diário (a gravação principal no IndexedDB continua funcionando).
 - **R5** App nativo: 24 vulnerabilidades moderadas em dependências (ferramentas de build/teste do Expo e Jest; `css-what` via `react-native-svg`). A correção sugerida pelo npm é rebaixar o Expo para a versão 52, o que não é aceitável; acompanhar atualizações do Expo SDK.
 - **R6** Fotos removidas de um projeto que continua existindo permanecem no storage da conta (não vazam, mas ocupam espaço).
@@ -229,7 +234,7 @@ Critérios atendidos: correções P0 e P1 implementadas; testes automatizados ex
 
 Para passar a GO, faltam:
 1. ~~Autorização e aplicação da migração no Supabase~~ — feito em 2026-12-16.
-2. Regras de proteção da `main` configuradas (o CI já está verde).
-3. Roteiro da seção 16 executado por você no iPhone e no computador.
+2. ~~Regras de proteção da `main`~~ — feito em 2026-12-16 (ruleset ativo: sem exclusão, sem force push, PR obrigatório, 5 checks do CI exigidos com a branch atualizada).
+3. Roteiro da seção 16: web aprovado em 2026-12-17; falta o app nativo no iPhone.
 
 Mesmo após GO, a Fase 2 só começa com sua autorização explícita.
