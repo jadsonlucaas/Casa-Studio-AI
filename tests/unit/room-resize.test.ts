@@ -95,3 +95,56 @@ describe('Definir o tamanho do cômodo', () => {
     expect(R(r.project, room.id)).toMatchObject({ minX: 10, minY: 10, width: 3, depth: 2 })
   })
 })
+
+describe('Cômodo desenhado à mão (quase retangular)', () => {
+  it('reconhece lados até 10 cm fora de esquadro e pontos no meio dos lados', () => {
+    const p = createResidenceProject()
+    const room = makeRoom({ floorId: p.floors[0].id, name: 'Quarto', polygon: [pt(0, 0), pt(1.5, 0.02), pt(3.18, 0), pt(3.22, 2.86), pt(0.04, 2.81)] })
+    const rc = roomRect(room)!
+    expect(rc).not.toBeNull()
+    expect(rc.exact).toBe(false)
+    expect(rc.width).toBeCloseTo(3.18, 2)
+    expect(rc.depth).toBeCloseTo(2.835, 3)
+  })
+
+  it('recusa formas que não são retângulos', () => {
+    const p = createResidenceProject()
+    const L = makeRoom({ floorId: p.floors[0].id, name: 'L', polygon: [pt(0, 0), pt(2, 0), pt(2, 1), pt(1, 1), pt(1, 2), pt(0, 2)] })
+    expect(roomRect(L)).toBeNull()
+    const tri = makeRoom({ floorId: p.floors[0].id, name: 'T', polygon: [pt(0, 0), pt(2, 0), pt(1, 2)] })
+    expect(roomRect(tri)).toBeNull()
+  })
+
+  it('ao redimensionar, o desenho vira um retângulo exato', () => {
+    let p = createResidenceProject()
+    const room = makeRoom({ floorId: p.floors[0].id, name: 'Quarto', polygon: [pt(10, 10), pt(13.18, 10), pt(13.22, 12.86), pt(10.04, 12.81)] })
+    p = addRoom(p, room)
+    const r = resizeRoom(p, room.id, { width: 3 })
+    if (!r.ok) throw new Error(r.reason)
+    const rc = R(r.project, room.id)
+    expect(rc.exact).toBe(true)
+    expect(rc.width).toBeCloseTo(3, 6)
+  })
+
+  it('pede para alinhar quando a parede do lado está torta', () => {
+    let { p, a } = annex()
+    const left = p.walls.find((w) => w.name === 'Lateral anexo')!
+    p = { ...p, walls: p.walls.map((w) => (w.id === left.id ? { ...w, end: { x: -3.25, y: 7.25 } } : w)) }
+    const locked = { ...p, walls: p.walls.map((w) => w) }
+    const r = resizeRoom(locked, a.id, { width: 2.5 })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('Alinhar casa')
+  })
+})
+
+describe('Só o desenho do cômodo', () => {
+  it('com withWalls=false muda apenas o cômodo, sem mexer em paredes nem vizinhos', () => {
+    const { p, a, b } = annex()
+    const r = resizeRoom(p, a.id, { width: 2.5 }, undefined, { withWalls: false })
+    if (!r.ok) throw new Error(r.reason)
+    expect(r.project.walls).toEqual(p.walls)
+    expect(r.project.rooms.find((x) => x.id === b.id)).toEqual(p.rooms.find((x) => x.id === b.id))
+    expect(R(r.project, a.id).width).toBeCloseTo(2.5, 6)
+    expect(R(r.project, a.id).maxX).toBe(-0.15)
+  })
+})

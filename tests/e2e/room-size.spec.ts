@@ -24,6 +24,7 @@ test('define largura e comprimento de um cômodo desenhado; cômodos confirmados
 
   await page.getByTestId('row-room').filter({ hasText: novo.name }).click()
   await setField(page, 'room-width', '1,6')
+  await expect(page.getByTestId('room-size-walls')).toBeVisible()
   await setField(page, 'room-depth', '0,8')
   await expect
     .poll(async () => {
