@@ -51,6 +51,31 @@ function drawPattern(ctx: CanvasRenderingContext2D, size: number, pattern: Mater
       }
       break
     }
+    case 'marmore': {
+      // Veios finos e sinuosos em diagonal, com alguns mais marcados (repete sem emenda visível).
+      const veio = (alpha: number, width: number) => {
+        ctx.globalAlpha = alpha
+        ctx.lineWidth = width
+        ctx.beginPath()
+        let x = rnd() * size
+        let y = 0
+        ctx.moveTo(x, y)
+        while (y < size) {
+          const nx = x + (rnd() - 0.35) * 40
+          const ny = y + 18 + rnd() * 22
+          ctx.quadraticCurveTo(x + (rnd() - 0.5) * 30, (y + ny) / 2, nx, ny)
+          x = nx
+          y = ny
+        }
+        ctx.stroke()
+      }
+      ctx.strokeStyle = shade(color, 0.72)
+      for (let i = 0; i < 6; i++) veio(0.35, 0.8 + rnd())
+      ctx.strokeStyle = shade(color, 0.55)
+      for (let i = 0; i < 2; i++) veio(0.5, 1.2 + rnd() * 1.5)
+      ctx.globalAlpha = 1
+      break
+    }
     case 'veios': {
       ctx.strokeStyle = shade(color, 0.8)
       ctx.globalAlpha = 0.5

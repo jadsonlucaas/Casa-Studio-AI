@@ -232,7 +232,19 @@ export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) 
       parts.push(box('vent', 0, 0.05, d / 2 - 0.02, w - 0.08, 0.02, 0.04, dark))
       break
     default:
-      parts.push(box('box', 0, h / 2, 0, w, h, d))
+      if (item.counter?.layout === 'L' && item.counter.returnLength > item.depth) {
+        // Bancada em L: tampo principal encostado no fundo + retorno até o comprimento total.
+        const top = -d / 2
+        parts.push(box('box', 0, h / 2, top + item.depth / 2, w, h, item.depth))
+        const fp = itemLocalFootprint(item)
+        const xs = fp.filter((p) => Math.abs(p.y - (top + item.counter!.returnLength)) < 1e-6).map((p) => p.x)
+        const x0 = Math.min(...xs)
+        const x1 = Math.max(...xs)
+        const ext = item.counter.returnLength - item.depth
+        parts.push(box('return', (x0 + x1) / 2, h / 2, top + item.depth + ext / 2, x1 - x0, h, ext))
+      } else {
+        parts.push(box('box', 0, h / 2, 0, w, h, d))
+      }
   }
 
   return (

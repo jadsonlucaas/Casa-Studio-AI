@@ -2,7 +2,7 @@ import type { Finish } from './schema'
 
 export type MaterialCategory = 'piso' | 'parede' | 'teto' | 'movel' | 'esquadria'
 /** Padrão procedural usado para textura simplificada (sem imagens externas). */
-export type MaterialPattern = 'liso' | 'piso_grande' | 'ceramica' | 'tabuas' | 'veios' | 'concreto' | 'tecido' | 'escovado'
+export type MaterialPattern = 'liso' | 'piso_grande' | 'ceramica' | 'tabuas' | 'veios' | 'concreto' | 'tecido' | 'escovado' | 'marmore'
 
 export interface MaterialDef {
   id: string
@@ -47,6 +47,8 @@ export const MATERIALS: MaterialDef[] = [
   { id: 'movel_vidro', name: 'Vidro', category: 'movel', color: '#cfe6ee', gloss: 0.95, metalness: 0, opacity: 0.35, pattern: 'liso', patternSize: 1 },
   { id: 'movel_metal', name: 'Metal pintado', category: 'movel', color: '#3b3b3b', gloss: 0.5, metalness: 0.6, opacity: 1, pattern: 'liso', patternSize: 1 },
   { id: 'movel_inox', name: 'Aço inoxidável', category: 'movel', color: '#c4c7c9', gloss: 0.75, metalness: 0.35, opacity: 1, pattern: 'escovado', patternSize: 0.3 },
+  { id: 'movel_marmore', name: 'Mármore', category: 'movel', color: '#ecebe7', gloss: 0.75, metalness: 0, opacity: 1, pattern: 'marmore', patternSize: 0.8 },
+  { id: 'movel_granito', name: 'Granito', category: 'movel', color: '#3a3a3c', gloss: 0.7, metalness: 0, opacity: 1, pattern: 'concreto', patternSize: 0.4 },
   { id: 'movel_tecido', name: 'Tecido', category: 'movel', color: '#8a8580', gloss: 0.02, metalness: 0, opacity: 1, pattern: 'tecido', patternSize: 0.05 },
   // Esquadrias
   { id: 'esquadria_madeira', name: 'Madeira (esquadria)', category: 'esquadria', color: '#7a5233', gloss: 0.3, metalness: 0, opacity: 1, pattern: 'veios', patternSize: 0.5 },

@@ -90,7 +90,8 @@ export function ItemSymbol({ item, px, dark, selected }: { item: Item; px: numbe
       parts.push(<Rect key="t" x={-w / 2} y={-D / 2} width={w} height={D} fill={stroke} {...common} />)
       break
     default:
-      parts.push(<Rect key="r" x={-w / 2} y={-D / 2} width={w} height={D} fill={fill} {...common} />)
+      if (item.counter?.layout === 'L') parts.push(<Line key="r" points={pts} closed fill={fill} {...common} />)
+      else parts.push(<Rect key="r" x={-w / 2} y={-D / 2} width={w} height={D} fill={fill} {...common} />)
       if (shape === 'cabinet' || shape === 'shelf' || shape === 'stove') parts.push(<Line key="front" points={[-w / 2, D / 2 - 0.04, w / 2, D / 2 - 0.04]} {...thin} />)
   }
 
