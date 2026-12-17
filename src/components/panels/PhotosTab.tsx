@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Columns2, Maximize2, Trash2, Upload } from 'lucide-react'
+import { Columns2, Maximize2, Sparkles, Trash2, Upload } from 'lucide-react'
+import { PhotoFurnitureDialog } from './PhotoFurnitureDialog'
 import { useProjectStore } from '../../store/projectStore'
 import { useUIStore } from '../../store/uiStore'
 import { addReferenceImage, removeReferenceImage, updateReferenceImage } from '../../domain/operations'
@@ -42,6 +43,7 @@ export function PhotosTab() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [viewing, setViewing] = useState<ReferenceImage | null>(null)
+  const [furnitureFrom, setFurnitureFrom] = useState<ReferenceImage | null>(null)
 
   const onFiles = async (files: FileList | null) => {
     if (!files?.length) return
@@ -96,6 +98,7 @@ export function PhotosTab() {
                   roomOptions={roomOptions}
                   onView={() => setViewing(img)}
                   onCompare={() => useUIStore.getState().setPhotoCompareId(img.id)}
+                  onFurniture={() => setFurnitureFrom(img)}
                   onRename={(name) => apply((p) => updateReferenceImage(p, img.id, { name }))}
                   onRoom={(roomId) => apply((p) => updateReferenceImage(p, img.id, { roomId: roomId || null }))}
                   onDelete={async () => {
@@ -116,6 +119,7 @@ export function PhotosTab() {
       <Dialog open={!!viewing} onClose={() => setViewing(null)} title={viewing?.name ?? ''} width={1100} testId="photo-viewer">
         {viewing && <FullImage id={viewing.id} />}
       </Dialog>
+      <PhotoFurnitureDialog img={furnitureFrom} onClose={() => setFurnitureFrom(null)} />
     </div>
   )
 }
@@ -131,6 +135,7 @@ function PhotoCard({
   roomOptions,
   onView,
   onCompare,
+  onFurniture,
   onRename,
   onRoom,
   onDelete,
@@ -139,6 +144,7 @@ function PhotoCard({
   roomOptions: { value: string; label: string }[]
   onView: () => void
   onCompare: () => void
+  onFurniture: () => void
   onRename: (n: string) => void
   onRoom: (id: string) => void
   onDelete: () => void
@@ -164,6 +170,9 @@ function PhotoCard({
             <Trash2 size={13} />
           </Button>
         </div>
+        <Button size="sm" variant="ghost" className="w-full" onClick={onFurniture} title="A IA estima tipo, medidas e cores; você revisa antes de inserir" data-testid="photo-furniture-open">
+          <Sparkles size={13} /> Criar móvel a partir da foto
+        </Button>
       </div>
     </div>
   )
