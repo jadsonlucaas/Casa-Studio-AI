@@ -3,11 +3,13 @@ import * as THREE from 'three'
 import { shapeOf } from '../../domain/catalog'
 import { cabinetPieces } from '../../domain/niche'
 import { itemFootprintDepth, itemLocalFootprint } from '../../domain/geometry'
-import type { Item } from '../../domain/schema'
+import type { Item, Point } from '../../domain/schema'
+import { BASIN_RIM } from '../../domain/basin'
 import { makeMaterial } from './materials3d'
 
 /** Gera a geometria paramétrica simplificada do item (coordenadas locais; frente em +Z). */
-export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) {
+/** `cutouts`: furos no tampo (bancada com cuba), em coordenadas locais da planta. */
+export function ItemMesh({ item, selected, cutouts }: { item: Item; selected: boolean; cutouts?: Point[][] }) {
   const shape = shapeOf(item.catalogId)
   const w = item.width
   const d = itemFootprintDepth(item)
@@ -27,6 +29,11 @@ export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) 
       <boxGeometry args={[Math.max(0.001, sx), Math.max(0.001, sy), Math.max(0.001, sz)]} />
     </mesh>
   )
+
+  const slabMat = useMemo(() => (cutouts?.length ? makeMaterial(item.finish, [1, 1]) : null), [item.finish, cutouts?.length])
+  useEffect(() => () => { slabMat?.map?.dispose(); slabMat?.dispose() }, [slabMat])
+  const chrome = useMemo(() => new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.18, metalness: 0.9 }), [])
+  useEffect(() => () => chrome.dispose(), [chrome])
 
   const parts: React.ReactNode[] = []
   switch (shape) {
@@ -196,6 +203,47 @@ export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) 
       parts.push(box('top', 0, h - 0.015, 0, w, 0.03, d))
       parts.push(box('bowl', 0, h - 0.01, 0.02, Math.min(0.5, w / 2), 0.012, d - 0.16, dark))
       break
+    case 'basin': {
+      // Cuba de embutir: origem no topo do tampo; a cuba desce `h` e a aba fica sobre o tampo.
+      const r = BASIN_RIM
+      const iw = Math.max(0.02, w - 2 * r)
+      const id = Math.max(0.02, d - 2 * r)
+      const t = 0.006
+      const lip = 0.003
+      parts.push(box('rimB', 0, lip / 2, -d / 2 + r / 2, w, lip, r))
+      parts.push(box('rimF', 0, lip / 2, d / 2 - r / 2, w, lip, r))
+      parts.push(box('rimL', -w / 2 + r / 2, lip / 2, 0, r, lip, id))
+      parts.push(box('rimR', w / 2 - r / 2, lip / 2, 0, r, lip, id))
+      parts.push(box('wallB', 0, -h / 2, -id / 2 + t / 2, iw, h, t))
+      parts.push(box('wallF', 0, -h / 2, id / 2 - t / 2, iw, h, t))
+      parts.push(box('wallL', -iw / 2 + t / 2, -h / 2, 0, t, h, id))
+      parts.push(box('wallR', iw / 2 - t / 2, -h / 2, 0, t, h, id))
+      parts.push(box('bottom', 0, -h + t / 2, 0, iw, t, id))
+      parts.push(
+        <mesh key="drain" position={[0, -h + t + 0.001, 0]} material={dark}>
+          <cylinderGeometry args={[0.035, 0.035, 0.002, 24]} />
+        </mesh>,
+      )
+      // Torneira de bancada atrás da cuba.
+      const fz = -d / 2 - 0.035
+      const fh = 0.3
+      const reach = Math.min(0.2, d / 2 + 0.035)
+      parts.push(
+        <mesh key="fBase" position={[0, 0.02, fz]} castShadow material={chrome}>
+          <cylinderGeometry args={[0.025, 0.028, 0.04, 20]} />
+        </mesh>,
+        <mesh key="fPost" position={[0, fh / 2, fz]} castShadow material={chrome}>
+          <cylinderGeometry args={[0.013, 0.013, fh, 16]} />
+        </mesh>,
+        <mesh key="fArm" position={[0, fh, fz + reach / 2]} rotation={[Math.PI / 2, 0, 0]} castShadow material={chrome}>
+          <cylinderGeometry args={[0.011, 0.011, reach, 16]} />
+        </mesh>,
+        <mesh key="fSpout" position={[0, fh - 0.03, fz + reach]} castShadow material={chrome}>
+          <cylinderGeometry args={[0.011, 0.011, 0.06, 16]} />
+        </mesh>,
+      )
+      break
+    }
     case 'toilet':
       parts.push(box('tank', 0, 0.55, -d / 2 + 0.09, w, 0.45, 0.18))
       parts.push(
@@ -232,7 +280,14 @@ export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) 
       parts.push(box('vent', 0, 0.05, d / 2 - 0.02, w - 0.08, 0.02, 0.04, dark))
       break
     default:
-      if (item.counter?.layout === 'L' && item.counter.returnLength > item.depth) {
+      if (cutouts?.length && slabMat) {
+        // Tampo com furo(s) das cubas apoiadas.
+        parts.push(
+          <mesh key="slab" position={[0, h, 0]} castShadow receiveShadow material={slabMat}>
+            <SlabWithHoles outline={itemLocalFootprint(item)} holes={cutouts} t={h} />
+          </mesh>,
+        )
+      } else if (item.counter?.layout === 'L' && item.counter.returnLength > item.depth) {
         // Bancada em L: tampo principal encostado no fundo + retorno até o comprimento total.
         const top = -d / 2
         parts.push(box('box', 0, h / 2, top + item.depth / 2, w, h, item.depth))
@@ -251,7 +306,7 @@ export function ItemMesh({ item, selected }: { item: Item; selected: boolean }) 
     <group>
       {parts}
       {selected && (
-        <mesh position={[0, h / 2, 0]}>
+        <mesh position={[0, shape === 'basin' ? -h / 2 : h / 2, 0]}>
           <boxGeometry args={[w + 0.03, h + 0.03, d + 0.03]} />
           <meshBasicMaterial color="#0d9488" wireframe transparent opacity={0.9} />
         </mesh>
@@ -296,6 +351,24 @@ function RoundedSlab({ w, d, t, r }: { w: number; d: number; t: number; r: numbe
     g.translate(0, t / 2, 0)
     return g
   }, [w, d, t, r])
+  useEffect(() => () => geom.dispose(), [geom])
+  return <primitive object={geom} attach="geometry" />
+}
+
+/** Placa (contorno da planta) com furos, extrudada para baixo a partir de y = 0 com espessura `t`. */
+function SlabWithHoles({ outline, holes, t }: { outline: Point[]; holes: Point[][]; t: number }) {
+  const geom = useMemo(() => {
+    const toPath = <T extends THREE.Path>(path: T, pts: Point[]) => {
+      pts.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)))
+      path.closePath()
+      return path
+    }
+    const shape = toPath(new THREE.Shape(), outline)
+    for (const h of holes) shape.holes.push(toPath(new THREE.Path(), h))
+    const g = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false })
+    g.rotateX(Math.PI / 2)
+    return g
+  }, [outline, holes, t])
   useEffect(() => () => geom.dispose(), [geom])
   return <primitive object={geom} attach="geometry" />
 }

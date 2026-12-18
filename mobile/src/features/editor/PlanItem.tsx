@@ -87,6 +87,20 @@ export const PlanItem = memo(function PlanItem({ item, scale, colors, selected }
       parts.push(<Rect key="t" x={-w / 2} y={-D / 2} width={w} height={0.18} {...common} />)
       parts.push(<Ellipse key="b" cx={0} cy={0.09} rx={w / 2} ry={(D - 0.18) / 2} {...common} />)
       break
+    case 'basin':
+      parts.push(<Rect key="s" x={-w / 2} y={-D / 2} width={w} height={D} rx={0.02} {...common} />)
+      parts.push(
+        <Rect
+          key="bowl"
+          x={-w / 2 + 0.015}
+          y={-D / 2 + 0.015}
+          width={Math.max(0.01, w - 0.03)}
+          height={Math.max(0.01, D - 0.03)}
+          rx={0.03}
+          {...thin}
+        />,
+      )
+      break
     case 'sink':
       parts.push(<Rect key="s" x={-w / 2} y={-D / 2} width={w} height={D} {...common} />)
       parts.push(

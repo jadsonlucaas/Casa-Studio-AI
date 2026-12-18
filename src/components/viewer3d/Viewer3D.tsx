@@ -10,6 +10,7 @@ import type { Floor, Item, Opening, Project, Room, Wall, WallFace } from '../../
 import { openingSpans, polygonBounds, polygonCentroid, wallAngleDeg, wallLength, wallSolidPieces, wallPolygon, itemWorldFootprint, deg2rad } from '../../domain/geometry'
 import { makeMaterial, disposeTextures } from './materials3d'
 import { ItemMesh } from './ItemMesh'
+import { counterCutouts, isCounter, seatBasinPatch } from '../../domain/basin'
 import { updateItem, isEditable } from '../../domain/operations'
 import { Button, Tip } from '../ui/primitives'
 import { WalkPad, type WalkInput } from '../mobile/WalkPad'
@@ -481,6 +482,7 @@ function OpeningMesh({ opening, u0, u1, v0, v1, t }: { opening: Opening; u0: num
 function ItemNode({ item, project, onDragState }: { item: Item; project: Project; onDragState: (b: boolean) => void; ceilingHeight: number }) {
   const selected = useUIStore((s) => s.selection.some((r) => r.id === item.id))
   const drag = useRef<{ offset: THREE.Vector3; plane: THREE.Plane } | null>(null)
+  const cutouts = useMemo(() => (isCounter(item) ? counterCutouts(item, project.items) : undefined), [item, project.items])
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return
@@ -514,7 +516,15 @@ function ItemNode({ item, project, onDragState }: { item: Item; project: Project
       x = Math.round(x / settings.gridSize) * settings.gridSize
       y = Math.round(y / settings.gridSize) * settings.gridSize
     }
-    st.apply((p) => updateItem(p, item.id, { position: { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 } }), { record: false })
+    st.apply(
+      (p) => {
+        const n = updateItem(p, item.id, { position: { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 } })
+        const moved = n.items.find((i) => i.id === item.id)
+        const seat = moved && seatBasinPatch(n.items, moved)
+        return seat ? updateItem(n, item.id, seat) : n
+      },
+      { record: false },
+    )
   }
   const onUp = (e: ThreeEvent<PointerEvent>) => {
     if (!drag.current) return
@@ -533,7 +543,7 @@ function ItemNode({ item, project, onDragState }: { item: Item; project: Project
       onPointerUp={onUp}
       onClick={(e) => e.stopPropagation()}
     >
-      <ItemMesh item={item} selected={selected} />
+      <ItemMesh item={item} selected={selected} cutouts={cutouts} />
     </group>
   )
 }

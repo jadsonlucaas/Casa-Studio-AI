@@ -22,6 +22,7 @@ import {
 } from '../../domain/geometry'
 import { snapItemPosition, snapPoint, type Guide } from '../../domain/snapping'
 import { formatLength } from '../../domain/units'
+import { seatBasinPatch } from '../../domain/basin'
 import { addMeasurement, addOpening, addRoom, addWall, isEditable, updateItem, updateOpening, updateRoom, updateWall, type EntityRef } from '../../domain/operations'
 import { makeOpening, makeRoom, makeWall, nowIso, uid } from '../../domain/factory'
 import type { Item, Point, Project } from '../../domain/schema'
@@ -461,7 +462,13 @@ export function Editor2D() {
     apply(
       (p) => {
         let n = p
-        for (const [id, st] of d.starts) n = updateItem(n, id, { position: { x: Math.round((st.x + dx) * 10000) / 10000, y: Math.round((st.y + dy) * 10000) / 10000 } })
+        for (const [id, st] of d.starts) {
+          n = updateItem(n, id, { position: { x: Math.round((st.x + dx) * 10000) / 10000, y: Math.round((st.y + dy) * 10000) / 10000 } })
+          // Cuba arrastada para cima de uma bancada assenta no tampo.
+          const moved = n.items.find((i) => i.id === id)
+          const seat = moved && seatBasinPatch(n.items, moved)
+          if (seat) n = updateItem(n, id, seat)
+        }
         return n
       },
       { record: false },
