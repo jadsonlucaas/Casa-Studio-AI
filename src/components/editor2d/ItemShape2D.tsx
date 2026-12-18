@@ -67,6 +67,14 @@ export function ItemSymbol({ item, px, dark, selected }: { item: Item; px: numbe
       parts.push(<Rect key="s" x={-w / 2} y={-D / 2} width={w} height={D} fill={fill} {...common} />)
       parts.push(<Rect key="bowl" x={-Math.min(0.25, w / 4)} y={-D / 2 + 0.08} width={Math.min(0.5, w / 2)} height={D - 0.16} cornerRadius={0.04} {...thin} />)
       break
+    case 'basin': {
+      const r = 0.015
+      parts.push(<Rect key="s" x={-w / 2} y={-D / 2} width={w} height={D} cornerRadius={0.02} fill={fill} {...common} />)
+      parts.push(<Rect key="bowl" x={-w / 2 + r} y={-D / 2 + r} width={Math.max(0.01, w - 2 * r)} height={Math.max(0.01, D - 2 * r)} cornerRadius={0.03} {...thin} />)
+      parts.push(<Circle key="drain" radius={0.035} {...thin} />)
+      parts.push(<Circle key="tap" y={-D / 2 - 0.035} radius={0.025} fill={stroke} opacity={0.6} listening={false} />)
+      break
+    }
     case 'cooktop': {
       parts.push(<Rect key="c" x={-w / 2} y={-D / 2} width={w} height={D} fill={fill} {...common} />)
       const burners = [

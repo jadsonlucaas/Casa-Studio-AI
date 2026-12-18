@@ -193,6 +193,12 @@ export function itemPrims(item: Item): Prim[] {
       return [box('screen', 0, H / 2, 0, w, H, D, plain('#111111', 0.8))]
     case 'sink':
       return [box('cab', 0, (H - 0.04) / 2, 0, w, H - 0.04, D, accent), box('top', 0, H - 0.02, 0, w, 0.04, D)]
+    case 'basin':
+      // Cuba de embutir: base no topo do tampo; visão simplificada (aba + abertura escura).
+      return [
+        box('rim', 0, 0.0015, 0, w, 0.003, D),
+        box('bowl', 0, 0.004, 0, Math.max(0.02, w - 0.03), 0.002, Math.max(0.02, D - 0.03), plain('#55585b', 0.4)),
+      ]
     case 'fridge':
       return [box('body', 0, H / 2, 0, w, H, D), box('line', 0, H * 0.62, D / 2 + 0.002, w * 0.98, 0.01, 0.004, plain('#555555'))]
     case 'shelf': {

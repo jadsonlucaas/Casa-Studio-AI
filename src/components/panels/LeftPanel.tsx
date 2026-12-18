@@ -25,6 +25,7 @@ import { useUIStore, type LeftTab } from '../../store/uiStore'
 import { CATALOG, GROUP_LABEL, type CatalogEntry, type LibraryGroup } from '../../domain/catalog'
 import { MATERIALS, MATERIAL_CATEGORY_LABEL, finishFrom, type MaterialCategory } from '../../domain/materials'
 import { makeItemFromCatalog, makeOpening } from '../../domain/factory'
+import { basinPlacement, pickCounterForBasin } from '../../domain/basin'
 import { addItem, addOpening, updateItem, updateRoom, updateWall, updateOpening, type EntityRef } from '../../domain/operations'
 import { polygonCentroid, pointInPolygon, roomStats } from '../../domain/geometry'
 import { formatArea, formatLength } from '../../domain/units'
@@ -310,10 +311,18 @@ function insertionPoint(project: Project): { x: number; y: number } {
 export function addCatalogItem(entry: CatalogEntry, overrides: Partial<Project['items'][number]> = {}) {
   const project = useProjectStore.getState().project!
   const pos = insertionPoint(project)
-  const it = makeItemFromCatalog(entry.id, project.floors[0].id, pos, overrides)
+  // Cuba: vai direto para o tampo da bancada (selecionada, sob o ponto ou a última cadastrada).
+  const counter = entry.shape === 'basin' ? pickCounterForBasin(project, useUIStore.getState().selection.map((r) => r.id), pos) : undefined
+  const placed = counter ? { floorId: counter.floorId, ...basinPlacement(counter, entry) } : {}
+  const it = makeItemFromCatalog(entry.id, project.floors[0].id, pos, { ...placed, ...overrides })
   useProjectStore.getState().apply((p) => addItem(p, it))
   useUIStore.getState().select([{ type: 'item', id: it.id }])
-  useUIStore.getState().toast(`"${it.name}" adicionado como item planejado.`, 'sucesso')
+  if (entry.shape === 'basin')
+    useUIStore.getState().toast(
+      counter ? `"${it.name}" colocada sobre "${counter.name}". Arraste para ajustar a posição; ela continua no tampo.` : `"${it.name}" adicionada. Arraste-a para cima de uma bancada para encaixá-la no tampo.`,
+      counter ? 'sucesso' : 'info',
+    )
+  else useUIStore.getState().toast(`"${it.name}" adicionado como item planejado.`, 'sucesso')
   // No celular, fecha a folha para mostrar o item na planta.
   if (useUIStore.getState().mobileSheet === 'library') useUIStore.getState().setMobileSheet(null)
   return it

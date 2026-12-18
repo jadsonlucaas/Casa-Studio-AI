@@ -15,6 +15,7 @@ export type Shape =
   | 'stove'
   | 'cooktop'
   | 'sink'
+  | 'basin'
   | 'toilet'
   | 'mirror'
   | 'shower'
@@ -94,6 +95,7 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'forno_eletrico', name: 'Forno elétrico', group: 'cozinha', kind: 'appliance', category: 'Eletrodomésticos', shape: 'box', width: 0.5, depth: 0.4, height: 0.3, elevation: 0.85, materialId: 'movel_metal', color: '#2a2a2a', mount: 'bancada' },
   { id: 'microondas', name: 'Micro-ondas', group: 'cozinha', kind: 'appliance', category: 'Eletrodomésticos', shape: 'box', width: 0.48, depth: 0.36, height: 0.28, elevation: 0.85, materialId: 'movel_metal', color: '#e0e0e0', mount: 'bancada' },
   { id: 'pia', name: 'Pia', group: 'cozinha', kind: 'furniture', category: 'Bancadas', shape: 'sink', width: 1.2, depth: 0.55, height: 0.85, elevation: 0, materialId: 'movel_inox', color: '#c4c7c9' },
+  { id: 'cuba', name: 'Cuba de embutir', group: 'cozinha', kind: 'furniture', category: 'Bancadas', shape: 'basin', width: 0.56, depth: 0.34, height: 0.18, elevation: 0.9, materialId: 'movel_inox', color: '#c4c7c9', mount: 'bancada' },
   { id: 'bancada', name: 'Bancada', group: 'cozinha', kind: 'furniture', category: 'Bancadas', shape: 'box', width: 1.2, depth: 0.55, height: 0.05, elevation: 0.85, materialId: 'movel_mdf', color: '#efefef' },
   { id: 'armario_inferior', name: 'Armário inferior', group: 'cozinha', kind: 'furniture', category: 'Armários', shape: 'cabinet', width: 1.2, depth: 0.55, height: 0.85, elevation: 0, materialId: 'movel_madeira', color: '#a77b52' },
   { id: 'armario_superior', name: 'Armário superior', group: 'cozinha', kind: 'furniture', category: 'Armários', shape: 'cabinet', width: 1.2, depth: 0.35, height: 0.7, elevation: 1.5, materialId: 'movel_madeira', color: '#a77b52', mount: 'parede' },
