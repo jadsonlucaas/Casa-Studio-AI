@@ -18,6 +18,7 @@ import {
 import { useProjectStore } from '../../store/projectStore'
 import { useUIStore } from '../../store/uiStore'
 import { deleteSelection, duplicateSelection, ensureEditable, rotateSelection, toggleLockSelection } from '../../store/hooks'
+import { BLINDEX_MODES, blindexModeLabel, blindexPatch, supportsBlindex } from '../../domain/blindex'
 import { alignItems, isEditable, setWallLength, updateItem, updateOpening, updateRoom, updateWall, removeEntities, type EntityRef } from '../../domain/operations'
 import { isConfirmedRoom, resizeRoom, roomRect } from '../../domain/roomResize'
 import { MATERIALS, getMaterial, type MaterialCategory } from '../../domain/materials'
@@ -45,6 +46,7 @@ import {
   type Item,
   type Niche,
   type Opening,
+  type BlindexMode,
   type Project,
   type Room,
   type SofaParams,
@@ -796,7 +798,7 @@ function OpeningProps({ opening, project }: { opening: Opening; project: Project
             <LengthInput meters={opening.offset} unit={u} min={opening.width / 2} max={L - opening.width / 2} onCommit={(m) => set({ offset: m })} disabled={!editable} />
           </Field>
         </div>
-        {opening.kind === 'door' && (
+        {opening.kind === 'door' && (!opening.blindex || opening.blindex === 'abrir') && (
           <div className="grid grid-cols-2 gap-2">
             <Field label="Dobradiça">
               <Select
@@ -822,9 +824,23 @@ function OpeningProps({ opening, project }: { opening: Opening; project: Project
             </Field>
           </div>
         )}
+        {supportsBlindex(opening.kind) && (
+          <Field label="Blindex (vidro temperado)">
+            <Select
+              value={opening.blindex ?? 'nao'}
+              disabled={!editable}
+              testId="opening-blindex"
+              options={[
+                { value: 'nao', label: 'Não (esquadria comum)' },
+                ...BLINDEX_MODES.map((m) => ({ value: m, label: blindexModeLabel(opening.kind, m) })),
+              ]}
+              onChange={(v) => set(blindexPatch(opening, v === 'nao' ? null : (v as BlindexMode)))}
+            />
+          </Field>
+        )}
         <CommonFlags e={opening} onToggle={(k, v) => set({ [k]: v }, true)} />
       </Section>
-      <Section title="Material">
+      <Section title={opening.blindex ? 'Vidro' : 'Material'}>
         <FinishEditor finish={opening.finish} categories={['esquadria', 'movel']} onChange={(f) => set({ finish: f })} disabled={!editable} />
       </Section>
       <StatusSection e={opening} onChange={(patch) => set(patch, true)} />

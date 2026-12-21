@@ -264,6 +264,9 @@ function OpeningsTab({ kind }: { kind: 'door' | 'window' }) {
         <Button variant="outline" onClick={() => start(kind)} disabled={project.settings.structureLocked} data-testid={`tool-${kind}`}>
           <Plus size={14} /> Inserir {kind === 'door' ? 'porta' : 'janela'} (clique na parede)
         </Button>
+        <Button variant="outline" onClick={() => start(kind, kind === 'door' ? 'abrir' : 'correr')} disabled={project.settings.structureLocked} data-testid={`tool-${kind}-blindex`}>
+          <Plus size={14} /> Inserir {kind === 'door' ? 'porta' : 'janela'} de blindex
+        </Button>
         {kind === 'door' && (
           <Button variant="outline" onClick={() => start('opening')} disabled={project.settings.structureLocked}>
             <Plus size={14} /> Inserir abertura / passagem
@@ -285,7 +288,7 @@ function OpeningsTab({ kind }: { kind: 'door' | 'window' }) {
         )}
       </div>
       {list.map((o) => (
-        <EntityRow key={o.id} refx={{ type: 'opening', id: o.id }} name={o.name} sub={`${formatLength(o.width, project.settings.unit)} × ${formatLength(o.height, project.settings.unit)}`} entity={o} />
+        <EntityRow key={o.id} refx={{ type: 'opening', id: o.id }} name={o.name} sub={`${formatLength(o.width, project.settings.unit)} × ${formatLength(o.height, project.settings.unit)}${o.blindex ? ' · blindex' : ''}`} entity={o} />
       ))}
       {!list.length && <p className="p-3 text-muted">Nenhuma {kind === 'door' ? 'porta' : 'janela'} cadastrada.</p>}
     </div>

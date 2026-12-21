@@ -6,6 +6,7 @@ import {
   type Item,
   type Opening,
   type OpeningKind,
+  type BlindexMode,
   type Point,
   type Project,
   type ProjectSettings,
@@ -119,8 +120,11 @@ export function makeOpening(p: {
   verification?: Verification
   source?: Source
   color?: string
+  /** Porta/janela de blindex (vidro temperado) e seu modo. */
+  blindex?: BlindexMode
 }): Opening {
   const d = OPENING_DEFAULTS[p.kind]
+  const glass = p.blindex && p.kind !== 'opening' ? p.blindex : undefined
   const t = nowIso()
   return {
     id: uid('open'),
@@ -141,7 +145,8 @@ export function makeOpening(p: {
     sillHeight: p.sillHeight ?? d.sill,
     hinge: 'start',
     swing: 'left',
-    finish: finishFrom(d.material, p.color),
+    ...(glass ? { blindex: glass } : {}),
+    finish: finishFrom(glass ? 'esquadria_blindex' : d.material, p.color),
   }
 }
 

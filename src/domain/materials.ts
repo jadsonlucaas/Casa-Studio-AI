@@ -54,6 +54,8 @@ export const MATERIALS: MaterialDef[] = [
   { id: 'esquadria_madeira', name: 'Madeira (esquadria)', category: 'esquadria', color: '#7a5233', gloss: 0.3, metalness: 0, opacity: 1, pattern: 'veios', patternSize: 0.5 },
   { id: 'esquadria_aluminio', name: 'Alumínio', category: 'esquadria', color: '#d0d2d4', gloss: 0.6, metalness: 0.7, opacity: 1, pattern: 'liso', patternSize: 1 },
   { id: 'esquadria_vidro', name: 'Vidro (esquadria)', category: 'esquadria', color: '#bcd9e6', gloss: 0.95, metalness: 0, opacity: 0.3, pattern: 'liso', patternSize: 1 },
+  { id: 'esquadria_blindex', name: 'Vidro temperado (blindex)', category: 'esquadria', color: '#cfe8df', gloss: 0.95, metalness: 0, opacity: 0.32, pattern: 'liso', patternSize: 1 },
+  { id: 'esquadria_blindex_fume', name: 'Vidro temperado fumê', category: 'esquadria', color: '#5d6466', gloss: 0.95, metalness: 0, opacity: 0.45, pattern: 'liso', patternSize: 1 },
 ]
 
 export const MATERIAL_CATEGORY_LABEL: Record<MaterialCategory, string> = {

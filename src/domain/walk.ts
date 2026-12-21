@@ -16,6 +16,7 @@
  * Nada aqui altera medidas do projeto.
  */
 import type { Item, Point, Project } from './schema'
+import { blocksPassage } from './blindex'
 import { itemWorldFootprint, openingSpans, projectOnWall, wallLength } from './geometry'
 
 /** Raio do "corpo" de quem caminha pela casa (m). */
@@ -89,7 +90,7 @@ export function walkContact(project: Project, p: Point, opts: WalkOptions = {}):
     if (pr.dist >= reach) continue
     const passage = openingSpans(
       w,
-      project.openings.filter((o) => o.visible && o.kind !== 'window'),
+      project.openings.filter((o) => o.visible && !blocksPassage(o)),
     ).some((s) => s.v0 <= 0.05 && s.v1 >= PASSAGE_HEIGHT && s.u1 - s.u0 >= 2 * radius + 0.02 && pr.t >= s.u0 + radius && pr.t <= s.u1 - radius)
     if (passage) continue
     const depth = reach - pr.dist
