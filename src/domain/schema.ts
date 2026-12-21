@@ -110,8 +110,14 @@ export const OpeningSchema = BaseEntitySchema.extend({
   /** Porta: lado da dobradiça e sentido de abertura. */
   hinge: z.enum(['start', 'end']).default('start'),
   swing: z.enum(['left', 'right']).default('left'),
+  /**
+   * Blindex (vidro temperado, sem moldura): presente = a porta/janela é de blindex,
+   * com o modo de funcionamento. Ausente = esquadria comum.
+   */
+  blindex: z.enum(['abrir', 'correr', 'fixo']).optional(),
   finish: FinishSchema,
 })
+export type BlindexMode = 'abrir' | 'correr' | 'fixo'
 export type Opening = z.infer<typeof OpeningSchema>
 
 export const RoomSchema = BaseEntitySchema.extend({

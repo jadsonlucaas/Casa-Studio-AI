@@ -6,7 +6,8 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { Box, Eye, EyeOff, Layers, Rotate3d, Sun, SquareDashed, ArrowDownToLine, PersonStanding } from 'lucide-react'
 import { useProjectStore } from '../../store/projectStore'
 import { useCameraStore, usePrefsStore, useUIStore, type CameraPreset } from '../../store/uiStore'
-import type { Floor, Item, Opening, Project, Room, Wall, WallFace } from '../../domain/schema'
+import { BLINDEX_GLASS, blindexLeaves } from '../../domain/blindex'
+import type { BlindexMode, Floor, Item, Opening, Project, Room, Wall, WallFace } from '../../domain/schema'
 import { openingSpans, polygonBounds, polygonCentroid, wallAngleDeg, wallLength, wallSolidPieces, wallPolygon, itemWorldFootprint, deg2rad } from '../../domain/geometry'
 import { makeMaterial, disposeTextures } from './materials3d'
 import { ItemMesh } from './ItemMesh'
@@ -433,6 +434,18 @@ function OpeningMesh({ opening, u0, u1, v0, v1, t }: { opening: Opening; u0: num
   const cx = (u0 + u1) / 2
   const cy = (v0 + v1) / 2
   if (opening.kind === 'opening') return <group name={`opening-${opening.id}`} />
+  if (opening.blindex)
+    return (
+      <group name={`opening-${opening.id}`} onClick={select}>
+        <BlindexMesh opening={opening} mode={opening.blindex} mat={mat} cx={cx} cy={cy} w={w} h={h} t={t} />
+        {sel && (
+          <mesh position={[cx, cy, 0]}>
+            <boxGeometry args={[w, h, t + 0.02]} />
+            <meshBasicMaterial color="#0d9488" wireframe />
+          </mesh>
+        )}
+      </group>
+    )
   if (opening.kind === 'door')
     return (
       <group name={`opening-${opening.id}`} onClick={select}>
@@ -545,5 +558,60 @@ function ItemNode({ item, project, onDragState }: { item: Item; project: Project
     >
       <ItemMesh item={item} selected={selected} cutouts={cutouts} />
     </group>
+  )
+}
+
+const FITTING = { color: '#c9ccce', metalness: 0.85, roughness: 0.25 }
+
+/** Porta/janela de blindex: folhas de vidro temperado sem moldura e ferragens em inox. */
+function BlindexMesh({ opening, mode, mat, cx, cy, w, h, t }: { opening: Opening; mode: BlindexMode; mat: THREE.Material; cx: number; cy: number; w: number; h: number; t: number }) {
+  const leaves = blindexLeaves(opening.kind, mode, w)
+  const door = opening.kind === 'door'
+  const railD = Math.min(0.05, t)
+  return (
+    <>
+      {leaves.map((l, i) => (
+        <mesh key={`g${i}`} position={[cx + l.u, cy, l.z]} material={mat}>
+          <boxGeometry args={[l.width, h - (mode === 'correr' ? 0.05 : 0.012), BLINDEX_GLASS]} />
+        </mesh>
+      ))}
+      {/* Trilho superior (correr) ou perfil fino no topo e na base (janelas). */}
+      {(mode === 'correr' || !door) && (
+        <mesh position={[cx, cy + h / 2 - 0.0125, 0]}>
+          <boxGeometry args={[w, 0.025, railD]} />
+          <meshStandardMaterial {...FITTING} />
+        </mesh>
+      )}
+      {!door && (
+        <mesh position={[cx, cy - h / 2 + 0.0125, 0]}>
+          <boxGeometry args={[w, 0.025, railD]} />
+          <meshStandardMaterial {...FITTING} />
+        </mesh>
+      )}
+      {/* Puxadores tubulares nas portas (de abrir e de correr). */}
+      {door &&
+        mode !== 'fixo' &&
+        leaves.map((l, i) => {
+          const edge = mode === 'correr' ? (i === 0 ? l.u + l.width / 2 - 0.08 : l.u - l.width / 2 + 0.08) : leaves.length === 2 ? (i === 0 ? l.u + l.width / 2 - 0.08 : l.u - l.width / 2 + 0.08) : opening.hinge === 'start' ? l.u + l.width / 2 - 0.08 : l.u - l.width / 2 + 0.08
+          return (
+            <mesh key={`p${i}`} position={[cx + edge, cy - h / 2 + 1.0, l.z]}>
+              <cylinderGeometry args={[0.012, 0.012, 0.6, 12]} />
+              <meshStandardMaterial {...FITTING} />
+            </mesh>
+          )
+        })}
+      {/* Ferragens de pivô (porta de abrir): pequenas peças no topo e na base. */}
+      {door &&
+        mode === 'abrir' &&
+        leaves.map((l, i) => {
+          const pu = leaves.length === 2 ? (i === 0 ? l.u - l.width / 2 + 0.07 : l.u + l.width / 2 - 0.07) : opening.hinge === 'start' ? l.u - l.width / 2 + 0.07 : l.u + l.width / 2 - 0.07
+          return [cy + h / 2 - 0.04, cy - h / 2 + 0.04].map((y, k) => (
+            <mesh key={`f${i}${k}`} position={[cx + pu, y, 0]}>
+              <boxGeometry args={[0.12, 0.06, 0.03]} />
+              <meshStandardMaterial {...FITTING} />
+            </mesh>
+          ))
+        })}
+    </>
   )
 }

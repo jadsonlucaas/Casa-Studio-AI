@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { EntityRef } from '../domain/operations'
-import type { OpeningKind, Point } from '../domain/schema'
+import type { BlindexMode, OpeningKind, Point } from '../domain/schema'
 
 /** Estado da INTERFACE (não faz parte do projeto salvo). */
 export type Tool = 'select' | 'pan' | 'wall' | 'room' | 'measure' | 'opening'
@@ -22,6 +22,8 @@ export interface ContextMenuState {
 interface UIState {
   tool: Tool
   openingKind: OpeningKind
+  /** Ferramenta de abertura inserindo porta/janela de blindex (null = esquadria comum). */
+  openingBlindex: BlindexMode | null
   /** Divisória: espessura usada pela ferramenta parede quando ativada pela biblioteca. */
   wallToolPartition: boolean
   selection: EntityRef[]
@@ -42,7 +44,7 @@ interface UIState {
   mobileSheet: null | 'library' | 'properties' | 'menu'
   setMobileSheet: (s: UIState['mobileSheet']) => void
   setTool: (t: Tool) => void
-  startOpeningTool: (k: OpeningKind) => void
+  startOpeningTool: (k: OpeningKind, blindex?: BlindexMode | null) => void
   select: (refs: EntityRef[]) => void
   toggleSelect: (ref: EntityRef) => void
   clearSelection: () => void
@@ -73,6 +75,7 @@ let toastId = 1
 export const useUIStore = create<UIState>((set, get) => ({
   tool: 'select',
   openingKind: 'door',
+  openingBlindex: null,
   wallToolPartition: false,
   selection: [],
   hovered: null,
@@ -89,7 +92,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   contextMenu: null,
   dialog: null,
   setTool: (t) => set({ tool: t, wallToolPartition: t === 'wall' ? get().wallToolPartition : false }),
-  startOpeningTool: (k) => set({ tool: 'opening', openingKind: k }),
+  startOpeningTool: (k, blindex = null) => set({ tool: 'opening', openingKind: k, openingBlindex: blindex }),
   select: (refs) => set({ selection: refs }),
   toggleSelect: (ref) => {
     const sel = get().selection

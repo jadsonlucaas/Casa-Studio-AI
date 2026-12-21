@@ -333,7 +333,7 @@ export function Editor2D() {
       if (s.structureLocked) return toast('A estrutura está bloqueada.', 'info')
       const hit = nearestWall(project, raw, 0.6)
       if (!hit) return toast('Clique sobre uma parede para inserir a abertura.', 'info')
-      const o = makeOpening({ kind: openingKind, wallId: hit.wall.id, offset: hit.t, status: 'planejado' })
+      const o = makeOpening({ kind: openingKind, wallId: hit.wall.id, offset: hit.t, status: 'planejado', blindex: useUIStore.getState().openingBlindex ?? undefined })
       apply((pr) => addOpening(pr, o))
       select([{ type: 'opening', id: o.id }])
       setTool('select')

@@ -1,5 +1,6 @@
 import { shapeOf, type Shape } from '@shared/domain/catalog'
 import { getMaterial } from '@shared/domain/materials'
+import { BLINDEX_GLASS, blindexLeaves } from '@shared/domain/blindex'
 import { itemLocalFootprint, wallDir, wallLength, wallNormal, wallSolidPieces } from '@shared/domain/geometry'
 import type { Finish, Item, Point, Project } from '@shared/domain/schema'
 
@@ -102,6 +103,22 @@ export function wallPrims(p: Project): Prim[] {
     const L = wallLength(w)
     const u = Math.min(Math.max(o.offset, o.width / 2), L - o.width / 2)
     const h = Math.min(o.height, w.height - o.sillHeight)
+    if (o.blindex) {
+      // Blindex: folhas de vidro temperado (de correr em dois trilhos).
+      for (const [i, l] of blindexLeaves(o.kind, o.blindex, o.width).entries()) {
+        const n = wallNormal(w)
+        const c = u + l.u
+        out.push({
+          kind: 'box',
+          key: `${o.id}-glass${i}`,
+          position: [w.start.x + d.x * c + n.x * l.z, o.sillHeight + h / 2, w.start.y + d.y * c + n.y * l.z],
+          size: [l.width, h - 0.01, BLINDEX_GLASS],
+          rotationY: -Math.atan2(d.y, d.x),
+          mat: matOf(o.finish),
+        })
+      }
+      continue
+    }
     out.push({
       kind: 'box',
       key: `${o.id}-leaf`,

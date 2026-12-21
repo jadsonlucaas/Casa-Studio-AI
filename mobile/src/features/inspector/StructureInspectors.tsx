@@ -5,7 +5,8 @@ import { makeOpening, OPENING_DEFAULTS } from '@shared/domain/factory'
 import { finishFrom } from '@shared/domain/materials'
 import { roomStats, wallLength } from '@shared/domain/geometry'
 import { addOpening, setWallLength, updateOpening, updateRoom, updateWall } from '@shared/domain/operations'
-import type { Measurement, Opening, OpeningKind, Project, Room, Wall, WallFace } from '@shared/domain/schema'
+import { BLINDEX_MODES, blindexModeLabel, blindexPatch, supportsBlindex } from '@shared/domain/blindex'
+import type { BlindexMode, Measurement, Opening, OpeningKind, Project, Room, Wall, WallFace } from '@shared/domain/schema'
 import { formatArea, formatLength } from '@shared/domain/units'
 import { AppText, Button, CommitTextField, FieldRow, ListRow, NumberField, Section, SelectField, SwitchRow } from '@/components/ui'
 import { useProjectStore } from '@/stores/projectStore'
@@ -207,7 +208,19 @@ export function OpeningInspector({ opening, project }: { opening: Opening; proje
               disabled={!editable}
             />
           </FieldRow>
-          {opening.kind === 'door' && (
+          {supportsBlindex(opening.kind) && (
+            <SelectField
+              label="Blindex (vidro temperado)"
+              value={opening.blindex ?? 'nao'}
+              disabled={!editable}
+              options={[
+                { value: 'nao', label: 'Não (esquadria comum)' },
+                ...BLINDEX_MODES.map((m) => ({ value: m, label: blindexModeLabel(opening.kind, m) })),
+              ]}
+              onChange={(v) => set(blindexPatch(opening, v === 'nao' ? null : (v as BlindexMode)))}
+            />
+          )}
+          {opening.kind === 'door' && (!opening.blindex || opening.blindex === 'abrir') && (
             <FieldRow>
               <SelectField
                 label="Dobradiça"
