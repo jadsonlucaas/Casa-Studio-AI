@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Grid3x3, Lock, LockOpen, Magnet, ZoomIn } from 'lucide-react'
+import { Grid2x2Check, Grid3x3, Lock, LockOpen, Magnet, ZoomIn } from 'lucide-react'
 import { useProjectStore } from '../store/projectStore'
 import { useUIStore } from '../store/uiStore'
 import { formatArea, formatLength } from '../domain/units'
@@ -7,6 +7,7 @@ import { Button, Tip, cn } from './ui/primitives'
 import { itemWorldFootprint, roomStats, unionArea, polygonArea } from '../domain/geometry'
 import type { Unit } from '../domain/schema'
 import { PIXELS_PER_METER } from './editor2d/constants'
+import { alignHouseNow } from '../store/projectActions'
 
 export function StatusBar() {
   const project = useProjectStore((s) => s.project)
@@ -93,6 +94,11 @@ export function StatusBar() {
           className={cn(s.structureLocked && 'text-provisional')}
         >
           {s.structureLocked ? <Lock size={13} /> : <LockOpen size={13} />} Estrutura {s.structureLocked ? 'bloqueada' : 'livre'}
+        </Button>
+      </Tip>
+      <Tip label="Alinhar a casa toda: endireita e encaixa paredes, encosta portas e janelas no canto e endireita móveis tortos. As medidas confirmadas não mudam." side="top">
+        <Button size="sm" variant="outline" disabled={s.structureLocked} onClick={alignHouseNow} data-testid="align-house-all">
+          <Grid2x2Check size={13} /> Alinhar casa
         </Button>
       </Tip>
       <div className="flex-1" />

@@ -301,15 +301,22 @@ export function alignHouseNow() {
   const st = useProjectStore.getState()
   const p = st.project
   if (!p) return
-  if (p.settings.structureLocked) return ui.toast('A estrutura está bloqueada. Desbloqueie para alinhar as paredes.', 'info')
+  if (p.settings.structureLocked) return ui.toast('A estrutura está bloqueada. Desbloqueie para alinhar a casa.', 'info')
   const r = alignHouse(p)
-  if (!r.changedWallIds.length) return ui.toast('A casa já está alinhada: nenhuma parede precisou de ajuste.', 'info')
+  const nw = r.changedWallIds.length
+  const no = r.changedOpeningIds.length
+  const ni = r.changedItemIds.length
+  if (!nw && !no && !ni) return ui.toast('A casa já está alinhada: nada precisou de ajuste.', 'info')
   st.apply(() => r.project)
-  ui.select(r.changedWallIds.map((id) => ({ type: 'wall' as const, id })))
-  const cm = Math.max(1, Math.round(r.maxShift * 100))
-  const n = r.changedWallIds.length
-  ui.toast(
-    `${n} parede${n > 1 ? 's' : ''} alinhada${n > 1 ? 's' : ''} (maior ajuste: ${cm} cm). As paredes da casa com medidas confirmadas não foram alteradas. Para voltar, use Desfazer (Ctrl+Z).`,
-    'sucesso',
-  )
+  ui.select([
+    ...r.changedWallIds.map((id) => ({ type: 'wall' as const, id })),
+    ...r.changedOpeningIds.map((id) => ({ type: 'opening' as const, id })),
+    ...r.changedItemIds.map((id) => ({ type: 'item' as const, id })),
+  ])
+  const parts: string[] = []
+  if (nw) parts.push(`${nw} parede${nw > 1 ? 's' : ''} alinhada${nw > 1 ? 's' : ''} (maior ajuste: ${Math.max(1, Math.round(r.maxShift * 100))} cm)`)
+  if (no) parts.push(`${no} porta${no > 1 ? 's' : ''}/janela${no > 1 ? 's' : ''} encostada${no > 1 ? 's' : ''} no canto`)
+  if (ni) parts.push(`${ni} móve${ni > 1 ? 'is' : 'l'} endireitado${ni > 1 ? 's' : ''}`)
+  const msg = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}` : parts[0]
+  ui.toast(`${msg[0].toUpperCase()}${msg.slice(1)}. As medidas confirmadas da casa não foram alteradas. Para voltar, use Desfazer (Ctrl+Z).`, 'sucesso')
 }

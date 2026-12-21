@@ -238,7 +238,7 @@ function WallsTab() {
           variant="outline"
           data-testid="align-house-btn"
           disabled={s.structureLocked}
-          title="Endireita paredes quase retas, alinha com a casa e fecha os cantos. Paredes da casa com medidas confirmadas e paredes bloqueadas não mudam."
+          title="Endireita paredes quase retas, alinha com a casa e fecha os cantos; encosta portas e janelas no canto e endireita móveis tortos. Paredes da casa com medidas confirmadas e paredes bloqueadas não mudam."
           onClick={alignHouseNow}
         >
           <Grid2x2Check size={14} /> Alinhar casa
