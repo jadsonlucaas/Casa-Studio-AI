@@ -565,7 +565,7 @@ const FITTING = { color: '#c9ccce', metalness: 0.85, roughness: 0.25 }
 
 /** Porta/janela de blindex: folhas de vidro temperado sem moldura e ferragens em inox. */
 function BlindexMesh({ opening, mode, mat, cx, cy, w, h, t }: { opening: Opening; mode: BlindexMode; mat: THREE.Material; cx: number; cy: number; w: number; h: number; t: number }) {
-  const leaves = blindexLeaves(opening.kind, mode, w)
+  const leaves = blindexLeaves(opening, mode, w)
   const door = opening.kind === 'door'
   const railD = Math.min(0.05, t)
   return (
@@ -588,30 +588,26 @@ function BlindexMesh({ opening, mode, mat, cx, cy, w, h, t }: { opening: Opening
           <meshStandardMaterial {...FITTING} />
         </mesh>
       )}
-      {/* Puxadores tubulares nas portas (de abrir e de correr). */}
-      {door &&
-        mode !== 'fixo' &&
-        leaves.map((l, i) => {
-          const edge = mode === 'correr' ? (i === 0 ? l.u + l.width / 2 - 0.08 : l.u - l.width / 2 + 0.08) : leaves.length === 2 ? (i === 0 ? l.u + l.width / 2 - 0.08 : l.u - l.width / 2 + 0.08) : opening.hinge === 'start' ? l.u + l.width / 2 - 0.08 : l.u - l.width / 2 + 0.08
-          return (
-            <mesh key={`p${i}`} position={[cx + edge, cy - h / 2 + 1.0, l.z]}>
-              <cylinderGeometry args={[0.012, 0.012, 0.6, 12]} />
-              <meshStandardMaterial {...FITTING} />
-            </mesh>
-          )
-        })}
+      {/* Puxadores tubulares nas folhas que abrem. */}
+      {leaves.map((l, i) =>
+        l.handle === undefined ? null : (
+          <mesh key={`p${i}`} position={[cx + l.handle, cy - h / 2 + 1.0, l.z + (l.z >= 0 ? 0.02 : -0.02)]}>
+            <cylinderGeometry args={[0.012, 0.012, 0.6, 12]} />
+            <meshStandardMaterial {...FITTING} />
+          </mesh>
+        ),
+      )}
       {/* Ferragens de pivô (porta de abrir): pequenas peças no topo e na base. */}
-      {door &&
-        mode === 'abrir' &&
-        leaves.map((l, i) => {
-          const pu = leaves.length === 2 ? (i === 0 ? l.u - l.width / 2 + 0.07 : l.u + l.width / 2 - 0.07) : opening.hinge === 'start' ? l.u - l.width / 2 + 0.07 : l.u + l.width / 2 - 0.07
-          return [cy + h / 2 - 0.04, cy - h / 2 + 0.04].map((y, k) => (
-            <mesh key={`f${i}${k}`} position={[cx + pu, y, 0]}>
-              <boxGeometry args={[0.12, 0.06, 0.03]} />
-              <meshStandardMaterial {...FITTING} />
-            </mesh>
-          ))
-        })}
+      {leaves.map((l, i) =>
+        l.pivot === undefined
+          ? null
+          : [cy + h / 2 - 0.04, cy - h / 2 + 0.04].map((y, k) => (
+              <mesh key={`f${i}${k}`} position={[cx + l.pivot!, y, 0]}>
+                <boxGeometry args={[0.12, 0.06, 0.03]} />
+                <meshStandardMaterial {...FITTING} />
+              </mesh>
+            )),
+      )}
     </>
   )
 }

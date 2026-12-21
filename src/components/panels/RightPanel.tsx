@@ -18,7 +18,7 @@ import {
 import { useProjectStore } from '../../store/projectStore'
 import { useUIStore } from '../../store/uiStore'
 import { deleteSelection, duplicateSelection, ensureEditable, rotateSelection, toggleLockSelection } from '../../store/hooks'
-import { BLINDEX_MODES, blindexModeLabel, blindexPatch, supportsBlindex } from '../../domain/blindex'
+import { BLINDEX_MODES, blindexModeLabel, blindexPatch, hasCenterOpening, supportsBlindex } from '../../domain/blindex'
 import { alignItems, isEditable, setWallLength, updateItem, updateOpening, updateRoom, updateWall, removeEntities, type EntityRef } from '../../domain/operations'
 import { isConfirmedRoom, resizeRoom, roomRect } from '../../domain/roomResize'
 import { MATERIALS, getMaterial, type MaterialCategory } from '../../domain/materials'
@@ -798,7 +798,16 @@ function OpeningProps({ opening, project }: { opening: Opening; project: Project
             <LengthInput meters={opening.offset} unit={u} min={opening.width / 2} max={L - opening.width / 2} onCommit={(m) => set({ offset: m })} disabled={!editable} />
           </Field>
         </div>
-        {opening.kind === 'door' && (!opening.blindex || opening.blindex === 'abrir') && (
+        {opening.kind === 'door' && opening.blindex && opening.blindex !== 'fixo' && (
+          <Toggle
+            label="Abertura no meio"
+            checked={hasCenterOpening(opening, opening.blindex, opening.width)}
+            onChange={(centerOpening) => set({ centerOpening })}
+            disabled={!editable}
+            testId="opening-center"
+          />
+        )}
+        {opening.kind === 'door' && (!opening.blindex || (opening.blindex === 'abrir' && !hasCenterOpening(opening, 'abrir', opening.width))) && (
           <div className="grid grid-cols-2 gap-2">
             <Field label="Dobradiça">
               <Select

@@ -105,7 +105,7 @@ export function wallPrims(p: Project): Prim[] {
     const h = Math.min(o.height, w.height - o.sillHeight)
     if (o.blindex) {
       // Blindex: folhas de vidro temperado (de correr em dois trilhos).
-      for (const [i, l] of blindexLeaves(o.kind, o.blindex, o.width).entries()) {
+      for (const [i, l] of blindexLeaves(o, o.blindex, o.width).entries()) {
         const n = wallNormal(w)
         const c = u + l.u
         out.push({

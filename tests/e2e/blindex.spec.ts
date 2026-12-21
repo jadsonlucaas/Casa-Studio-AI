@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { clickWorld, openApp, project } from './helpers'
 
-type O = { id: string; kind: string; wallId: string; offset: number; width: number; blindex?: string; finish: { materialId: string } }
+type O = { id: string; kind: string; wallId: string; offset: number; width: number; blindex?: string; centerOpening?: boolean; finish: { materialId: string } }
 const openings = async (page: Parameters<typeof project>[0]) => ((await project(page)) as unknown as { openings: O[] }).openings
 
 test('Blindex: insere porta e janela de vidro temperado e troca o modo no painel', async ({ page }) => {
@@ -27,6 +27,18 @@ test('Blindex: insere porta e janela de vidro temperado e troca o modo no painel
   // Trocar para porta de correr no painel.
   await page.getByTestId('opening-blindex').selectOption('correr')
   await expect.poll(async () => (await openings(page)).find((o) => o.id === door.id)?.blindex).toBe('correr')
+
+  // Abertura no meio: ligar na edição da porta (de correr e de abrir).
+  await expect(page.getByTestId('opening-center')).toHaveAttribute('aria-checked', 'false')
+  await page.getByTestId('opening-center').click()
+  await expect.poll(async () => (await openings(page)).find((o) => o.id === door.id)?.centerOpening).toBe(true)
+  await page.getByTestId('opening-blindex').selectOption('abrir')
+  await expect(page.getByTestId('opening-center')).toHaveAttribute('aria-checked', 'true')
+  await page.waitForFunction((id) => !!window.__CASA_3D__!.getObject(`opening-${id}`), door.id)
+  // Porta fixa não tem abertura.
+  await page.getByTestId('opening-blindex').selectOption('fixo')
+  await expect(page.getByTestId('opening-center')).toHaveCount(0)
+  await page.getByTestId('opening-blindex').selectOption('correr')
 
   await page.getByTestId('tab-janelas').click()
   await page.getByTestId('tool-window-blindex').click()
