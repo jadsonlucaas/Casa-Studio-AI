@@ -28,8 +28,8 @@ test('botão "Alinhar casa" endireita e encaixa a parede desenhada, e Desfazer v
   // Paredes da casa intactas.
   for (const orig of before.walls) expect(aligned.walls.find((x) => x.id === orig.id)).toEqual(orig)
 
-  // Segunda vez: nada a fazer.
-  await page.getByTestId('align-house-btn').click()
+  // Segunda vez, pelo botão geral da barra de baixo: nada a fazer.
+  await page.getByTestId('align-house-all').click()
   await expect(page.getByText(/já está alinhada/)).toBeVisible()
 
   await page.getByTestId('btn-undo').click()

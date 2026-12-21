@@ -98,4 +98,51 @@ describe('Alinhar casa', () => {
     const dirX = Math.sign(w1.end.x - w1.start.x)
     expect(w1.start.x + dirX * o1.offset).toBeCloseTo(cx0, 2)
   })
+
+  it('encaixa a parede desenhada ao lado da sala sem invadir a sala e encosta a porta no canto (print do usuário)', () => {
+    // Como no projeto do usuário: parede à esquerda da sala desenhada 2 cm para dentro,
+    // parede do banheiro com porta de 0,80 m que deixa um toco de 2 cm até o canto,
+    // e uma passagem de 0,95 m que invade a parede de cima.
+    let { p, ids } = withWalls(createResidenceProject(), [
+      [pt(-3.2344, 3.375), pt(0, 3.375)], // topo do banheiro (emenda na divisória sala/cozinha)
+      [pt(-0.0548, 0.029), pt(-0.0548, 7.25)], // lateral esquerda da sala
+      [pt(-0.1298, 4.4668), pt(-3.2344, 4.4668)], // fundo do banheiro
+    ])
+    const door = makeOpening({ wallId: ids[0], kind: 'door', offset: 2.6815, width: 0.8 })
+    const pass = makeOpening({ wallId: ids[1], kind: 'opening', offset: 3.8861, width: 0.95 })
+    p = addOpening(addOpening(p, door), pass)
+    const salaWalls = p.walls.filter((w) => w.source === 'informado_usuario')
+
+    const r = alignHouse(p)
+    const left = wall(r.project, ids[1])
+    // A face da parede encosta na sala (x = 0): a sala continua com 3,00 m.
+    expect(left.start.x).toBe(-0.075)
+    expect(left.end.x).toBe(-0.075)
+    // A parede do fundo do banheiro acompanha a face nova.
+    expect(wall(r.project, ids[2]).start.x).toBe(-0.15)
+    // Porta encostada na face da parede da sala, mesma largura.
+    const d = r.project.openings.find((o) => o.id === door.id)!
+    const top = wall(r.project, ids[0])
+    expect(top.start.x + d.offset + d.width / 2).toBeCloseTo(-0.15, 6)
+    expect(d.width).toBe(0.8)
+    // Passagem não invade mais a parede de cima (face em y = 3,45).
+    const ps = r.project.openings.find((o) => o.id === pass.id)!
+    expect(left.start.y + ps.offset - ps.width / 2).toBeGreaterThanOrEqual(3.45 - 0.005)
+    expect(ps.width).toBe(0.95)
+    expect(r.changedOpeningIds.sort()).toEqual([door.id, pass.id].sort())
+    // Paredes da residência intactas; idempotente.
+    for (const w of salaWalls) expect(wall(r.project, w.id)).toEqual(w)
+    expect(alignHouse(r.project).project).toBe(r.project)
+  })
+
+  it('endireita móveis quase retos sem mudar a posição', () => {
+    const p0 = createResidenceProject()
+    const it0 = p0.items[0]
+    const p = { ...p0, items: p0.items.map((i) => (i.id === it0.id ? { ...i, rotation: 179 } : i)) }
+    const r = alignHouse(p)
+    const it1 = r.project.items.find((i) => i.id === it0.id)!
+    expect(it1.rotation).toBe(180)
+    expect(it1.position).toEqual(it0.position)
+    expect(r.changedItemIds).toEqual([it0.id])
+  })
 })

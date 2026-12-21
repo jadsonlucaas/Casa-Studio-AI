@@ -7,14 +7,18 @@
  *    ÂNCORAS: nunca se movem. Assim as medidas confirmadas (sala, cozinha) não mudam.
  *  - Com a estrutura bloqueada nada é alterado.
  *  - Só ajustes pequenos (tolerâncias abaixo); paredes inclinadas de propósito ficam como estão.
- *  - Aberturas permanecem no mesmo lugar (o deslocamento ao longo da parede é recalculado).
+ *  - Aberturas permanecem no mesmo lugar (o deslocamento ao longo da parede é recalculado) e,
+ *    se ficarem a poucos centímetros de um canto (sobra de parede de 1–5 cm ou invadindo a
+ *    parede vizinha), encostam na face dessa parede. A largura nunca muda.
+ *  - Móveis quase retos (até alguns graus fora) ficam exatamente a 0°/90°/180°/270°. Posição e
+ *    medidas dos móveis nunca mudam.
  *
  * Função pura: devolve um novo projeto (o desfazer do editor volta ao estado anterior).
  */
 import { roundMeters } from './units'
-import { canModify, updateOpening, updateWall } from './operations'
+import { canModify, updateItem, updateOpening, updateWall } from './operations'
 import { wallLength, projectOnWall } from './geometry'
-import type { Point, Project, Wall } from './schema'
+import type { Opening, Point, Project, Wall } from './schema'
 
 export interface AlignOptions {
   /** Inclinação máxima (graus) para considerar a parede "quase" horizontal/vertical. */
@@ -23,14 +27,20 @@ export interface AlignOptions {
   lineTol: number
   /** Distância máxima (m) para encaixar a ponta de uma parede em outra. */
   snapTol: number
+  /** Sobra (ou invasão) máxima (m) entre uma abertura e o canto para encostá-la na parede vizinha. */
+  openingTol: number
 }
 
-export const DEFAULT_ALIGN_OPTIONS: AlignOptions = { angleTol: 8, lineTol: 0.12, snapTol: 0.3 }
+export const DEFAULT_ALIGN_OPTIONS: AlignOptions = { angleTol: 8, lineTol: 0.12, snapTol: 0.3, openingTol: 0.05 }
 
 export interface AlignResult {
   project: Project
   /** Paredes alteradas. */
   changedWallIds: string[]
+  /** Portas, janelas e passagens encostadas no canto. */
+  changedOpeningIds: string[]
+  /** Móveis endireitados (só a rotação). */
+  changedItemIds: string[]
   /** Maior deslocamento de uma ponta de parede (m). */
   maxShift: number
 }
@@ -90,9 +100,24 @@ function covers(w: W, pt: Point): boolean {
 
 export function alignHouse(p: Project, options: Partial<AlignOptions> = {}): AlignResult {
   const o = { ...DEFAULT_ALIGN_OPTIONS, ...options }
-  const none: AlignResult = { project: p, changedWallIds: [], maxShift: 0 }
+  const none: AlignResult = { project: p, changedWallIds: [], changedOpeningIds: [], changedItemIds: [], maxShift: 0 }
   if (p.settings.structureLocked) return none
 
+  const walls = alignWalls(p, o)
+  const openings = alignOpenings(walls.project, o)
+  const items = straightenItems(openings.project, o.angleTol)
+  const result: AlignResult = {
+    project: items.project,
+    changedWallIds: walls.changed,
+    changedOpeningIds: openings.changed,
+    changedItemIds: items.changed,
+    maxShift: walls.maxShift,
+  }
+  return result.changedWallIds.length || result.changedOpeningIds.length || result.changedItemIds.length ? result : none
+}
+
+function alignWalls(p: Project, o: AlignOptions): { project: Project; changed: string[]; maxShift: number } {
+  const none = { project: p, changed: [], maxShift: 0 }
   const ws: W[] = p.walls.map((wall) => ({ wall, orient: orientOf(wall, o.angleTol), movable: !isAlignAnchor(p, wall), s: { ...wall.start }, e: { ...wall.end } }))
   const ortho = ws.filter((w) => w.orient !== 'o')
   const movable = ortho.filter((w) => w.movable)
@@ -107,11 +132,23 @@ export function alignHouse(p: Project, options: Partial<AlignOptions> = {}): Ali
   // 2) Alinhar eixos paralelos próximos: primeiro com as âncoras; depois entre si (média do grupo).
   for (const orient of ['h', 'v'] as const) {
     const anchors = ortho.filter((w) => !w.movable && w.orient === orient).map(axisOf)
+    // Paredes da casa perpendiculares indicam onde deveria haver uma parede: a ponta delas é a face
+    // (ou a face externa) da parede que as encontra. Ex.: a divisória da sala termina em x = 0, então
+    // a parede desenhada ali tem o eixo em x = −0,075 (sem invadir a sala de 3,00 m).
+    const ends = ortho.filter((w) => !w.movable && w.orient !== orient && w.orient !== 'o')
     const free: W[] = []
     for (const w of movable.filter((x) => x.orient === orient)) {
       const a = axisOf(w)
+      const half = w.wall.thickness / 2
+      const lo = Math.min(along(w, w.s), along(w, w.e)) - o.snapTol
+      const hi = Math.max(along(w, w.s), along(w, w.e)) + o.snapTol
+      const implied: number[] = []
+      for (const x of ends) {
+        if (axisOf(x) < lo || axisOf(x) > hi) continue
+        for (const q of [x.s, x.e]) implied.push(along(x, q) - half, along(x, q) + half)
+      }
       let best: number | null = null
-      for (const c of anchors) if (Math.abs(c - a) <= o.lineTol && (best === null || Math.abs(c - a) < Math.abs(best - a))) best = c
+      for (const c of [...anchors, ...implied]) if (Math.abs(c - a) <= o.lineTol && (best === null || Math.abs(c - a) < Math.abs(best - a))) best = c
       if (best !== null) setAxis(w, best)
       else free.push(w)
     }
@@ -223,5 +260,103 @@ export function alignHouse(p: Project, options: Partial<AlignOptions> = {}): Ali
     }
     changed.push(w.wall.id)
   }
-  return changed.length ? { project: next, changedWallIds: changed, maxShift } : none
+  return changed.length ? { project: next, changed, maxShift } : none
+}
+
+/** Abertura que o alinhamento não pode deslocar. */
+function isOpeningFixed(op: Opening): boolean {
+  return !!op.locked || (op.source === 'informado_usuario' && op.verification.position === 'confirmado')
+}
+
+/**
+ * 6) Encostar aberturas no canto: se entre a porta/janela e a parede vizinha sobra um toco de
+ *    parede de poucos centímetros, ou se a abertura invade a parede vizinha, ela desliza ao longo
+ *    da própria parede até a face da vizinha. A largura não muda.
+ */
+function alignOpenings(p: Project, o: AlignOptions): { project: Project; changed: string[] } {
+  let next = p
+  const changed: string[] = []
+  const ortho = p.walls.map((wall) => ({ wall, orient: orientOf(wall, 0.01) })).filter((x) => x.orient !== 'o')
+  for (const op of p.openings) {
+    if (isOpeningFixed(op)) continue
+    const host = ortho.find((x) => x.wall.id === op.wallId)
+    if (!host) continue
+    const w = host.wall
+    const L = wallLength(w)
+    if (op.width >= L) continue
+    const h = host.orient
+    const dir = Math.sign(h === 'h' ? w.end.x - w.start.x : w.end.y - w.start.y) || 1
+    const s0 = h === 'h' ? w.start.x : w.start.y
+    const axis = h === 'h' ? w.start.y : w.start.x
+    const toOffset = (c: number) => (c - s0) * dir
+    // Trechos (em coordenada de "offset") ocupados por paredes perpendiculares que cruzam esta.
+    const bodies: [number, number][] = [
+      [-Infinity, 0],
+      [L, Infinity],
+    ]
+    for (const x of ortho) {
+      if (x.orient === h || x.wall.id === w.id) continue
+      const xa = x.orient === 'h' ? [x.wall.start.x, x.wall.end.x] : [x.wall.start.y, x.wall.end.y]
+      if (axis < Math.min(...xa) - w.thickness / 2 - EPS || axis > Math.max(...xa) + w.thickness / 2 + EPS) continue
+      const c = x.orient === 'h' ? x.wall.start.y : x.wall.start.x
+      const f = [toOffset(c - x.wall.thickness / 2), toOffset(c + x.wall.thickness / 2)].sort((a, b) => a - b) as [number, number]
+      bodies.push(f)
+    }
+    const center = op.offset
+    if (bodies.some(([a, b]) => center > a + EPS && center < b - EPS)) continue
+    const lo = Math.max(...bodies.filter(([, b]) => b <= center + EPS).map(([, b]) => b))
+    const hi = Math.min(...bodies.filter(([a]) => a >= center - EPS).map(([a]) => a))
+    const a = center - op.width / 2
+    const b = center + op.width / 2
+    const dLo = a - lo // > 0: sobra de parede; < 0: invade a parede vizinha
+    const dHi = hi - b
+    const near = (d: number) => Math.abs(d) <= o.openingTol
+    let offset = center
+    if (hi - lo < op.width - 5e-4) {
+      // Não cabe inteira no vão: centraliza, se as duas pontas estiverem perto.
+      if (near(dLo) && near(dHi)) offset = (lo + hi) / 2
+    } else {
+      const opts: number[] = []
+      if (near(dLo) && Math.abs(dLo) > 5e-4) opts.push(-dLo)
+      if (near(dHi) && Math.abs(dHi) > 5e-4) opts.push(dHi)
+      // Invasão tem prioridade; depois o menor ajuste.
+      opts.sort((x, y) => {
+        const ox = (x === -dLo ? dLo : dHi) < 0 ? 0 : 1
+        const oy = (y === -dLo ? dLo : dHi) < 0 ? 0 : 1
+        return ox - oy || Math.abs(x) - Math.abs(y)
+      })
+      for (const shift of opts) {
+        const na = a + shift
+        const nb = b + shift
+        if (na >= lo - 5e-4 && nb <= hi + 5e-4) {
+          offset = center + shift
+          break
+        }
+      }
+    }
+    offset = roundMeters(offset)
+    if (Math.abs(offset - center) > 5e-4) {
+      const before = next
+      next = updateOpening(next, op.id, { offset })
+      if (next !== before) changed.push(op.id)
+    }
+  }
+  return { project: next, changed }
+}
+
+/** 7) Móveis quase retos ficam exatamente a 0°, 90°, 180° ou 270° (só a rotação muda). */
+function straightenItems(p: Project, tol: number): { project: Project; changed: string[] } {
+  let next = p
+  const changed: string[] = []
+  for (const it of p.items) {
+    if (it.locked) continue
+    const r = ((it.rotation % 360) + 360) % 360
+    const target = (Math.round(r / 90) * 90) % 360
+    const diff = Math.abs(r - Math.round(r / 90) * 90)
+    if (diff < 1e-6 || diff > tol) continue
+    const before = next
+    next = updateItem(next, it.id, { rotation: target })
+    if (next !== before) changed.push(it.id)
+  }
+  return { project: next, changed }
 }
