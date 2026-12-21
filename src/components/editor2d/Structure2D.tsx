@@ -227,8 +227,8 @@ export function WallShape({
           >
             {/* área clicável do vão */}
             <Rect x={-w / 2} y={-t / 2 - 0.02} width={w} height={t + 0.04} fill={dark ? '#12161a' : '#fbfbfa'} opacity={0.98} />
-            {o.blindex && <BlindexPlan2D kind={o.kind} mode={o.blindex} w={w} t={t} col={col} sel={sel} />}
-            {o.kind === 'door' && o.blindex && o.blindex !== 'abrir' ? null : o.kind === 'door' && (
+            {o.blindex && <BlindexPlan2D o={o} mode={o.blindex} w={w} t={t} col={col} sel={sel} side={side} />}
+            {o.kind === 'door' && !o.blindex && (
               <>
                 <Line points={[(o.hinge === 'start' ? -w / 2 : w / 2), baseY, (o.hinge === 'start' ? -w / 2 : w / 2), baseY + side * w]} stroke={col} strokeWidth={2} strokeScaleEnabled={false} />
                 <Arc
@@ -338,33 +338,60 @@ export function Handle({
 
 const GLASS_2D = '#4fa3b8'
 
-/** Planta de porta/janela de blindex: folhas de vidro finas (de correr em dois trilhos, com seta). */
-function BlindexPlan2D({ kind, mode, w, t, col, sel }: { kind: Opening['kind']; mode: NonNullable<Opening['blindex']>; w: number; t: number; col: string; sel: boolean }) {
+/** Planta de porta/janela de blindex: folhas de vidro finas; de abrir com arco, de correr com setas. */
+function BlindexPlan2D({ o, mode, w, t, col, sel, side }: { o: Opening; mode: NonNullable<Opening['blindex']>; w: number; t: number; col: string; sel: boolean; side: number }) {
   const glass = sel ? col : GLASS_2D
-  const leaves = blindexLeaves(kind, mode, w)
-  // Porta de abrir: o batente/arco continua sendo desenhado pela porta comum.
-  if (kind === 'door' && mode === 'abrir') return <Rect x={-w / 2} y={-t / 2} width={w} height={t} fill={hexToRgba('#bcd9e6', 0.35)} listening={false} />
+  const leaves = blindexLeaves(o, mode, w)
   const z = (lz: number) => (mode === 'correr' ? Math.sign(lz) * Math.min(t / 4, 0.03) : 0)
-  const a = Math.min(0.12, w / 6)
+  const baseY = (side * t) / 2
   return (
     <>
       <Rect x={-w / 2} y={-t / 2} width={w} height={t} stroke={col} strokeWidth={0.75} fill={hexToRgba('#bcd9e6', 0.35)} strokeScaleEnabled={false} listening={false} />
-      {leaves.map((l, i) => (
-        <Line key={i} points={[l.u - l.width / 2, z(l.z), l.u + l.width / 2, z(l.z)]} stroke={glass} strokeWidth={2.5} strokeScaleEnabled={false} listening={false} />
-      ))}
-      {mode === 'correr' && (
-        <Arrow
-          points={[-a, t / 2 + 0.06, a, t / 2 + 0.06]}
-          pointerAtBeginning
-          pointerLength={0.04}
-          pointerWidth={0.04}
-          stroke={glass}
-          fill={glass}
-          strokeWidth={1}
-          strokeScaleEnabled={false}
-          listening={false}
-        />
-      )}
+      {mode !== 'abrir' &&
+        leaves.map((l, i) => <Line key={i} points={[l.u - l.width / 2, z(l.z), l.u + l.width / 2, z(l.z)]} stroke={glass} strokeWidth={2.5} strokeScaleEnabled={false} listening={false} />)}
+      {mode === 'abrir' &&
+        leaves.map((l, i) => {
+          // Pivô na borda inicial (esquerda) ou final (direita) da folha.
+          const atStart = (l.pivot ?? l.u - 1) < l.u
+          const hx = atStart ? l.u - l.width / 2 : l.u + l.width / 2
+          if (o.kind !== 'door') return <Line key={i} points={[l.u - l.width / 2, 0, l.u + l.width / 2, 0]} stroke={glass} strokeWidth={2.5} strokeScaleEnabled={false} listening={false} />
+          return (
+            <Group key={i} listening={false}>
+              <Line points={[hx, baseY, hx, baseY + side * l.width]} stroke={glass} strokeWidth={2.5} strokeScaleEnabled={false} />
+              <Arc
+                x={hx}
+                y={baseY}
+                innerRadius={l.width}
+                outerRadius={l.width}
+                angle={90}
+                rotation={atStart ? (side < 0 ? -90 : 0) : side < 0 ? 180 : 90}
+                stroke={col}
+                strokeWidth={1}
+                dash={[4, 3]}
+                strokeScaleEnabled={false}
+              />
+            </Group>
+          )
+        })}
+      {mode === 'correr' &&
+        leaves.map((l, i) => {
+          if (!l.slide) return null
+          const a = Math.min(0.12, l.width / 3)
+          const y = (l.z < 0 ? -1 : 1) * (t / 2 + 0.06)
+          return (
+            <Arrow
+              key={`a${i}`}
+              points={[l.u - l.slide * a, y, l.u + l.slide * a, y]}
+              pointerLength={0.04}
+              pointerWidth={0.04}
+              stroke={glass}
+              fill={glass}
+              strokeWidth={1}
+              strokeScaleEnabled={false}
+              listening={false}
+            />
+          )
+        })}
     </>
   )
 }

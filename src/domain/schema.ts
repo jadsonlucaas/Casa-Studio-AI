@@ -115,6 +115,12 @@ export const OpeningSchema = BaseEntitySchema.extend({
    * com o modo de funcionamento. Ausente = esquadria comum.
    */
   blindex: z.enum(['abrir', 'correr', 'fixo']).optional(),
+  /**
+   * Porta de blindex com abertura no meio: duas folhas que se abrem a partir do centro
+   * (de abrir: pivôs nas laterais; de correr: folhas centrais correm para os lados sobre fixas).
+   * Ausente = automático (porta de abrir com 1,20 m ou mais já tem duas folhas).
+   */
+  centerOpening: z.boolean().optional(),
   finish: FinishSchema,
 })
 export type BlindexMode = 'abrir' | 'correr' | 'fixo'

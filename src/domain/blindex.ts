@@ -51,28 +51,70 @@ export interface GlassLeaf {
   /** Deslocamento na espessura da parede (folhas de correr ficam em trilhos diferentes). */
   z: number
   width: number
+  /** Folha fixa (não abre). */
+  fixed: boolean
+  /** Posição do puxador ao longo do vão (portas). */
+  handle?: number
+  /** Posição dos pivôs (porta de abrir). */
+  pivot?: number
+  /** De correr: para que lado a folha corre ao abrir (-1 = início do vão, 1 = fim). */
+  slide?: -1 | 1
+}
+
+type LeafSource = Pick<Opening, 'kind' | 'hinge' | 'centerOpening'>
+
+/** Largura mínima para a porta de abrir ganhar, sozinha, duas folhas. */
+export const AUTO_DOUBLE_WIDTH = 1.2
+
+/** A porta de blindex tem abertura no meio? (só portas de abrir ou de correr) */
+export function hasCenterOpening(o: LeafSource, mode: BlindexMode, w: number): boolean {
+  if (o.kind !== 'door' || mode === 'fixo') return false
+  return o.centerOpening ?? (mode === 'abrir' && w >= AUTO_DOUBLE_WIDTH)
 }
 
 /** Folhas de vidro de um vão de largura `w`. */
-export function blindexLeaves(kind: OpeningKind, mode: BlindexMode, w: number): GlassLeaf[] {
+export function blindexLeaves(o: LeafSource, mode: BlindexMode, w: number): GlassLeaf[] {
   const gap = 0.006
+  const door = o.kind === 'door'
+  const H = 0.08 // distância do puxador à borda da folha
+  const P = 0.07 // distância do pivô à borda da folha
+  const center = hasCenterOpening(o, mode, w)
+  if (mode === 'correr' && center) {
+    // Quatro folhas: duas fixas nas laterais (trilho de trás) e duas centrais que
+    // correm para os lados por cima delas.
+    const lw = (w + 3 * BLINDEX_OVERLAP) / 4
+    const fx = -w / 2 + lw / 2
+    const mx = -w / 2 + lw + lw / 2 - BLINDEX_OVERLAP
+    return [
+      { u: fx, z: -0.012, width: lw - gap, fixed: true },
+      { u: mx, z: 0.012, width: lw - gap, fixed: false, handle: mx + lw / 2 - H, slide: -1 },
+      { u: -mx, z: 0.012, width: lw - gap, fixed: false, handle: -mx - lw / 2 + H, slide: 1 },
+      { u: -fx, z: -0.012, width: lw - gap, fixed: true },
+    ]
+  }
   if (mode === 'correr') {
     // Duas folhas em trilhos paralelos, com transpasse no meio.
     const lw = (w + BLINDEX_OVERLAP) / 2
+    const a = -w / 2 + lw / 2
+    const b = w / 2 - lw / 2
     return [
-      { u: -w / 2 + lw / 2, z: -0.012, width: lw - gap },
-      { u: w / 2 - lw / 2, z: 0.012, width: lw - gap },
+      { u: a, z: -0.012, width: lw - gap, fixed: false, ...(door ? { handle: a + lw / 2 - H } : {}), slide: 1 },
+      { u: b, z: 0.012, width: lw - gap, fixed: false, ...(door ? { handle: b - lw / 2 + H } : {}), slide: -1 },
     ]
   }
-  // Porta larga de abrir vira porta de duas folhas.
-  if (kind === 'door' && mode === 'abrir' && w >= 1.2) {
+  if (mode === 'abrir' && center) {
+    // Duas folhas com pivôs nas laterais, encontrando-se no centro.
     const lw = w / 2
     return [
-      { u: -lw / 2, z: 0, width: lw - gap },
-      { u: lw / 2, z: 0, width: lw - gap },
+      { u: -lw / 2, z: 0, width: lw - gap, fixed: false, handle: -H, pivot: -w / 2 + P },
+      { u: lw / 2, z: 0, width: lw - gap, fixed: false, handle: H, pivot: w / 2 - P },
     ]
   }
-  return [{ u: 0, z: 0, width: w - gap }]
+  if (mode === 'abrir' && door) {
+    const s = o.hinge === 'start' ? -1 : 1
+    return [{ u: 0, z: 0, width: w - gap, fixed: false, handle: -s * (w / 2 - H), pivot: s * (w / 2 - P) }]
+  }
+  return [{ u: 0, z: 0, width: w - gap, fixed: mode === 'fixo' }]
 }
 
 /** Uma porta de blindex fixa é um painel de vidro: não dá passagem ao caminhar. */

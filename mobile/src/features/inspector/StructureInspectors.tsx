@@ -5,7 +5,7 @@ import { makeOpening, OPENING_DEFAULTS } from '@shared/domain/factory'
 import { finishFrom } from '@shared/domain/materials'
 import { roomStats, wallLength } from '@shared/domain/geometry'
 import { addOpening, setWallLength, updateOpening, updateRoom, updateWall } from '@shared/domain/operations'
-import { BLINDEX_MODES, blindexModeLabel, blindexPatch, supportsBlindex } from '@shared/domain/blindex'
+import { BLINDEX_MODES, blindexModeLabel, blindexPatch, hasCenterOpening, supportsBlindex } from '@shared/domain/blindex'
 import type { BlindexMode, Measurement, Opening, OpeningKind, Project, Room, Wall, WallFace } from '@shared/domain/schema'
 import { formatArea, formatLength } from '@shared/domain/units'
 import { AppText, Button, CommitTextField, FieldRow, ListRow, NumberField, Section, SelectField, SwitchRow } from '@/components/ui'
@@ -220,7 +220,16 @@ export function OpeningInspector({ opening, project }: { opening: Opening; proje
               onChange={(v) => set(blindexPatch(opening, v === 'nao' ? null : (v as BlindexMode)))}
             />
           )}
-          {opening.kind === 'door' && (!opening.blindex || opening.blindex === 'abrir') && (
+          {opening.kind === 'door' && opening.blindex && opening.blindex !== 'fixo' && (
+            <SwitchRow
+              label="Abertura no meio"
+              description={opening.blindex === 'correr' ? 'Folhas centrais correm para os lados' : 'Duas folhas que abrem a partir do centro'}
+              value={hasCenterOpening(opening, opening.blindex, opening.width)}
+              onChange={(centerOpening) => set({ centerOpening })}
+              disabled={!editable}
+            />
+          )}
+          {opening.kind === 'door' && (!opening.blindex || (opening.blindex === 'abrir' && !hasCenterOpening(opening, 'abrir', opening.width))) && (
             <FieldRow>
               <SelectField
                 label="Dobradiça"
