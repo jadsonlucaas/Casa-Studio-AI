@@ -3,9 +3,9 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { Box, Eye, EyeOff, Layers, Rotate3d, Sun, SquareDashed, ArrowDownToLine, PersonStanding } from 'lucide-react'
+import { Box, Eye, EyeOff, Layers, Rotate3d, Sun, SquareDashed, ArrowDownToLine, Camera, PersonStanding } from 'lucide-react'
 import { useProjectStore } from '../../store/projectStore'
-import { useCameraStore, usePrefsStore, useUIStore, type CameraPreset } from '../../store/uiStore'
+import { useCameraStore, usePrefsStore, openPhotoStudio, useUIStore, type CameraPreset } from '../../store/uiStore'
 import { BLINDEX_GLASS, blindexLeaves } from '../../domain/blindex'
 import type { BlindexMode, Floor, Item, Opening, Project, Room, Wall, WallFace } from '../../domain/schema'
 import { openingSpans, polygonBounds, polygonCentroid, wallAngleDeg, wallLength, wallSolidPieces, wallPolygon, itemWorldFootprint, deg2rad } from '../../domain/geometry'
@@ -95,6 +95,11 @@ function CameraToolbar({ touch = false }: { touch?: boolean }) {
           <Sun size={14} />
         </Button>
       </Tip>
+      {touch && (
+        <Button size="sm" variant="ghost" onClick={openPhotoStudio} data-testid="take-photos-3d">
+          <Camera size={14} /> Fotos
+        </Button>
+      )}
     </div>
   )
 }
@@ -110,8 +115,6 @@ function Scene({ project, keyboardActive, walkInput }: { project: Project; keybo
   const cam = useCameraStore()
   const controls = useRef<OrbitControlsImpl>(null)
   const [dragging, setDragging] = useState(false)
-  const floor = project.floors[0]
-  const H = floor.ceilingHeight
   const bounds = useMemo(() => projectBounds(project), [project.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const { scene, camera, size } = useThree()
 
@@ -297,6 +300,17 @@ function Scene({ project, keyboardActive, walkInput }: { project: Project; keybo
         minDistance={cam.preset === 'interna' ? 0.01 : 0.5}
         screenSpacePanning
       />
+      <HouseScene project={project} showWalls={cam.showWalls} showCeiling={cam.showCeiling} showFurniture={cam.showFurniture} onDragState={setDragging} />
+    </>
+  )
+}
+
+/** Luzes, terreno e a casa (ambientes, paredes e móveis). Usada no visualizador e em "Tirar fotos". */
+export function HouseScene({ project, showWalls, showCeiling, showFurniture, onDragState }: { project: Project; showWalls: boolean; showCeiling: boolean; showFurniture: boolean; onDragState: (b: boolean) => void }) {
+  const floor = project.floors[0]
+  const bounds = useMemo(() => projectBounds(project), [project.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
       <hemisphereLight args={['#ffffff', '#b9b3a6', 0.9]} />
       <ambientLight intensity={0.35} />
       <directionalLight
@@ -317,16 +331,16 @@ function Scene({ project, keyboardActive, walkInput }: { project: Project; keybo
       {project.rooms.filter((r) => r.visible).map((r) => (
         <RoomFloor key={r.id} room={r} />
       ))}
-      {cam.showCeiling && project.rooms.filter((r) => r.visible).map((r) => <RoomCeiling key={r.id} room={r} floor={floor} />)}
+      {showCeiling && project.rooms.filter((r) => r.visible).map((r) => <RoomCeiling key={r.id} room={r} floor={floor} />)}
       {project.walls
         .filter((w) => w.visible)
         .map((w) => (
-          <WallMesh key={w.id} wall={w} openings={project.openings.filter((o) => o.wallId === w.id && o.visible)} cutaway={!cam.showWalls} />
+          <WallMesh key={w.id} wall={w} openings={project.openings.filter((o) => o.wallId === w.id && o.visible)} cutaway={!showWalls} />
         ))}
-      {cam.showFurniture &&
+      {showFurniture &&
         project.items
-          .filter((i) => i.visible && !(i.kind === 'lighting' && !cam.showCeiling && false))
-          .map((it) => <ItemNode key={it.id} item={it} project={project} onDragState={setDragging} ceilingHeight={H} />)}
+          .filter((i) => i.visible)
+          .map((it) => <ItemNode key={it.id} item={it} project={project} onDragState={onDragState} ceilingHeight={floor.ceilingHeight} />)}
     </>
   )
 }

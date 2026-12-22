@@ -255,7 +255,10 @@ export async function removeProject(id: string) {
 }
 
 export function downloadText(filename: string, text: string, mime = 'application/json') {
-  const blob = new Blob([text], { type: mime })
+  downloadBlob(filename, new Blob([text], { type: mime }))
+}
+
+export function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

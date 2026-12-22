@@ -87,5 +87,8 @@
   "description": "Casa Studio AI — aplicação mobile (React Native + Expo) para Android, iOS e tablets.",
   "engines": {
     "node": ">=20.19"
+  },
+  "overrides": {
+    "plist": "^5.2.2"
   }
 }

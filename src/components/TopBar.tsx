@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   Box,
+  Camera,
   Columns2,
   Download,
   FilePlus2,
@@ -21,7 +22,7 @@ import { Button, IconButton, Tip } from './ui/primitives'
 import { SyncIcon } from './SyncDialog'
 import { syncLabel, useSyncStore } from '../sync/syncStore'
 import { useProjectStore } from '../store/projectStore'
-import { usePrefsStore, useUIStore } from '../store/uiStore'
+import { openPhotoStudio, usePrefsStore, useUIStore } from '../store/uiStore'
 import { createLayoutAlternative, exportCurrentProject, importProjectFile, renameProject } from '../store/projectActions'
 
 export function TopBar() {
@@ -128,6 +129,11 @@ export function TopBar() {
           </Button>
         </Tip>
       </div>
+      <Tip label="Fotografar a planta 2D e cada ambiente por dentro, de vários ângulos">
+        <Button size="sm" variant="outline" className="ml-1 whitespace-nowrap" onClick={openPhotoStudio} data-testid="btn-take-photos">
+          <Camera size={14} /> Tirar fotos
+        </Button>
+      </Tip>
       <div className="flex-1" />
       <input
         ref={fileRef}

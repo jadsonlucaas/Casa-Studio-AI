@@ -59,6 +59,8 @@ Na primeira execução do Playwright em um computador novo, instale o navegador 
 
 **3D:** clique seleciona; clique e arraste um objeto já selecionado para movê-lo sobre o piso (a alteração aparece no 2D). Vistas: perspectiva, superior, isométrica e interna (setas para andar). Botões para exibir/ocultar paredes, teto, móveis e sombras.
 
+**Tirar fotos:** o botão da barra superior (no celular: **Mais → Tirar fotos da casa**, ou **Fotos** na tela 3D) fotografa a planta 2D inteira (paredes, móveis e medidas, sem a grade) e cada ambiente por dentro, na altura dos olhos: até 4 cantos e 2 paredes opostas, sempre com paredes, teto e móveis. As fotos aparecem numa galeria por ambiente, para ampliar e baixar (no celular, salvar ou compartilhar). Elas não ficam guardadas no projeto: ao fechar a janela, basta tirar de novo.
+
 Atalhos principais: `V` selecionar, `H` panorâmica, `W` parede, `R` ambiente (ou girar 90° com seleção), `M` medir, `D` porta, `J` janela, `Del` excluir, `Ctrl+D` duplicar, `L` bloquear, `Ctrl+Z`/`Ctrl+Y` desfazer/refazer, `Ctrl+S` salvar, `1`/`2`/`3` modos de visualização, `F` enquadrar, `F1` ajuda.
 
 ---

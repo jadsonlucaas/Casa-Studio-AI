@@ -5,6 +5,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import {
   Box,
+  Camera,
   Cloud,
   Copy,
   Download,
@@ -34,7 +35,7 @@ import {
   X,
 } from 'lucide-react'
 import { useProjectStore } from '../../store/projectStore'
-import { usePrefsStore, useUIStore } from '../../store/uiStore'
+import { openPhotoStudio, usePrefsStore, useUIStore } from '../../store/uiStore'
 import { alignHouseNow, createLayoutAlternative, exportCurrentProject, importProjectFile } from '../../store/projectActions'
 import { deleteSelection, duplicateSelection, rotateSelection } from '../../store/hooks'
 import { findEntity } from '../../domain/operations'
@@ -217,6 +218,7 @@ function MenuSheetBody() {
     <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
       <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Projeto</p>
       <MenuRow icon={<FolderOpen size={20} />} label="Projetos e alternativas" onClick={() => dialog('projects')} testId="btn-open" />
+      <MenuRow icon={<Camera size={20} />} label="Tirar fotos da casa" onClick={openPhotoStudio} testId="btn-take-photos" />
       <MenuRow icon={<Cloud size={20} />} label="Sincronizar com outros aparelhos" onClick={() => dialog('sync')} testId="menu-sync" />
       <MenuRow icon={<FilePlus2 size={20} />} label="Novo projeto" onClick={() => dialog('newProject')} testId="btn-new" />
       <MenuRow

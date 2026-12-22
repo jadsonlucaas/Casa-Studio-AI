@@ -39,7 +39,7 @@ interface UIState {
   zoom: number
   toasts: Toast[]
   contextMenu: ContextMenuState | null
-  dialog: null | 'projects' | 'settings' | 'help' | 'newProject' | 'sync'
+  dialog: null | 'projects' | 'settings' | 'help' | 'newProject' | 'sync' | 'photos'
   /** Celular: folha aberta (biblioteca/painel esquerdo, propriedades ou menu). */
   mobileSheet: null | 'library' | 'properties' | 'menu'
   setMobileSheet: (s: UIState['mobileSheet']) => void
@@ -130,6 +130,11 @@ export const useUIStore = create<UIState>((set, get) => ({
   setMobileSheet: (m) => set({ mobileSheet: m }),
   setWallToolPartition: (b) => set({ wallToolPartition: b }),
 }))
+
+/** Abre "Tirar fotos". Limpa a seleção para o destaque do elemento selecionado não sair nas fotos. */
+export function openPhotoStudio() {
+  useUIStore.setState({ dialog: 'photos', mobileSheet: null, contextMenu: null, selection: [] })
+}
 
 /** Estado da CÂMERA 3D (separado do projeto e da interface geral). */
 export type CameraPreset = 'perspectiva' | 'superior' | 'isometrica' | 'interna'
