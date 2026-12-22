@@ -9,15 +9,20 @@ import { nowIso, uid } from './factory'
 
 export type ExportedImage = ExportFile['images'][number]
 
-/** Nome de arquivo seguro a partir do nome do projeto. */
-export function exportFileName(p: Project) {
-  const slug = p.name
+/** Nome em minúsculas, sem acentos nem espaços, para usar em arquivos. */
+export function fileSlug(name: string, fallback = 'projeto') {
+  const slug = name
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .toLowerCase()
-  return `${slug || 'projeto'}.casa.json`
+  return slug || fallback
+}
+
+/** Nome de arquivo seguro a partir do nome do projeto. */
+export function exportFileName(p: Project) {
+  return `${fileSlug(p.name)}.casa.json`
 }
 
 /** Monta o envelope de exportação a partir do projeto e das imagens já codificadas. */

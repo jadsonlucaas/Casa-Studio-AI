@@ -23,6 +23,8 @@ import { MobileNav, MobileSelectionBar, MobileSheets, MobileTopBar } from './com
 // Carregamento sob demanda do motor 3D (Three.js)
 const Viewer3D = lazy(() => import('./components/viewer3d/Viewer3D').then((m) => ({ default: m.Viewer3D })))
 
+const PhotoStudio = lazy(() => import('./components/viewer3d/PhotoStudio').then((m) => ({ default: m.PhotoStudio })))
+
 export default function App() {
   const project = useProjectStore((s) => s.project)
   const [error, setError] = useState<string | null>(null)
@@ -50,6 +52,7 @@ export default function App() {
 
   useShortcuts()
   const mobile = useIsMobile()
+  const takingPhotos = useUIStore((s) => s.dialog === 'photos')
 
   if (error)
     return (
@@ -75,6 +78,11 @@ export default function App() {
       <SettingsDialog />
       <HelpDialog />
       <SyncDialog />
+      {takingPhotos && (
+        <Suspense fallback={null}>
+          <PhotoStudio />
+        </Suspense>
+      )}
       <ConfirmDialog />
       <ContextMenu />
       <Toasts />
