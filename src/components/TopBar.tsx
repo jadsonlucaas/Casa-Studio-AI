@@ -129,7 +129,7 @@ export function TopBar() {
           </Button>
         </Tip>
       </div>
-      <Tip label="Fotografar a casa por dentro: cada ambiente, de vários ângulos">
+      <Tip label="Fotografar a planta 2D e cada ambiente por dentro, de vários ângulos">
         <Button size="sm" variant="outline" className="ml-1 whitespace-nowrap" onClick={openPhotoStudio} data-testid="btn-take-photos">
           <Camera size={14} /> Tirar fotos
         </Button>

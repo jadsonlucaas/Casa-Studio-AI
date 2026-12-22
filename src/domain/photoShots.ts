@@ -7,7 +7,7 @@
  * Só lê o projeto; nada aqui altera medidas.
  */
 import type { Item, Point, Project, Room } from './schema'
-import { distance, itemWorldFootprint, pointInPolygon, pointToSegmentDistance, polygonBounds, polygonCentroid } from './geometry'
+import { distance, itemWorldFootprint, pointInPolygon, pointToSegmentDistance, polygonBounds, polygonCentroid, wallDir, wallNormal, wallPolygon } from './geometry'
 
 /** Altura da câmera (olhos de uma pessoa) e do ponto para onde ela olha (m). */
 export const PHOTO_EYE = 1.5
@@ -151,4 +151,28 @@ export function roomShots(project: Project, room: Room): PhotoShot[] {
 /** Todas as fotos internas da casa, na ordem dos ambientes. */
 export function interiorShots(project: Project): PhotoShot[] {
   return project.rooms.filter((r) => r.visible).flatMap((r) => roomShots(project, r))
+}
+
+/** Retângulo da planta 2D com tudo o que é desenhado (inclui o giro das portas); null se não há nada. */
+export function planBounds(project: Project) {
+  const walls = project.walls.filter((w) => w.visible)
+  const points: Point[] = [
+    ...walls.flatMap(wallPolygon),
+    ...project.rooms.filter((r) => r.visible).flatMap((r) => r.polygon),
+    ...project.items.filter((i) => i.visible).flatMap(itemWorldFootprint),
+    ...project.measurements.flatMap((m) => [m.a, m.b]),
+  ]
+  for (const w of walls) {
+    const d = wallDir(w)
+    for (const o of project.openings) {
+      if (o.wallId !== w.id || !o.visible || o.kind !== 'door') continue
+      // A folha aberta alcança, no máximo, a própria largura para os lados e para a frente.
+      const c = { x: w.start.x + d.x * o.offset, y: w.start.y + d.y * o.offset }
+      const n = wallNormal(w)
+      const side = o.swing === 'left' ? 1 : -1
+      const reach = side * (o.width + w.thickness / 2)
+      for (const k of [-0.5, 0.5]) points.push({ x: c.x + d.x * o.width * k + n.x * reach, y: c.y + d.y * o.width * k + n.y * reach })
+    }
+  }
+  return points.length ? polygonBounds(points) : null
 }

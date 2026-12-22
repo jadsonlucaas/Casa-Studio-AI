@@ -6,13 +6,13 @@ async function photosReady(page: Page) {
   return page.getByTestId('photo-thumb').count()
 }
 
-test('"Tirar fotos" fotografa cada ambiente de vários ângulos, amplia e baixa', async ({ page }) => {
+test('"Tirar fotos" fotografa a planta 2D e cada ambiente de vários ângulos, amplia e baixa', async ({ page }) => {
   const errors = await openApp(page)
   const before = await project(page)
   const cam = await page.evaluate(() => window.__CASA_3D__!.camera())
   await page.getByTestId('btn-take-photos').click()
   const total = await photosReady(page)
-  expect(total).toBeGreaterThanOrEqual(before.rooms.length * 4)
+  expect(total).toBeGreaterThanOrEqual(before.rooms.length * 4 + 1)
 
   // As fotos têm o tamanho certo e são diferentes entre si (nenhuma vazia ou repetida).
   const info = await page.getByTestId('photo-thumb').locator('img').evaluateAll((imgs) =>
@@ -29,11 +29,20 @@ test('"Tirar fotos" fotografa cada ambiente de vários ângulos, amplia e baixa'
       }),
     ),
   )
-  for (const i of info) {
-    expect([i.w, i.h]).toEqual([1600, 1200])
+  // A primeira é a planta 2D (casa comprida: imagem em pé); as outras, do 3D.
+  expect(info[0].h).toBeGreaterThan(1900)
+  expect(info[0].h).toBeGreaterThan(info[0].w)
+  for (const [k, i] of info.entries()) {
+    if (k > 0) expect([i.w, i.h]).toEqual([1600, 1200])
     expect(i.range).toBeGreaterThan(60)
   }
   expect(new Set(info.map((i) => i.key)).size).toBe(total)
+
+  await page.getByTestId('photo-room-planta').click()
+  await expect(page.getByTestId('photo-thumb')).toHaveCount(1)
+  const plan = page.waitForEvent('download')
+  await page.getByTestId('photos-save-all').click()
+  expect((await plan).suggestedFilename()).toBe('planta-2d.png')
 
   // Filtro por ambiente, ampliar, próxima e baixar uma.
   await page.getByTestId(`photo-room-${before.rooms[0].id}`).click()
@@ -93,6 +102,7 @@ test.describe('Celular', () => {
     const shared = await page.evaluate(() => (window as unknown as { __shared: string[][] }).__shared)
     expect(shared.map((s) => s.length)).toEqual([total, 1])
     expect(new Set(shared[0]).size).toBe(total)
-    for (const f of shared[0]) expect(f).toMatch(/^[a-z0-9-]+-\d\d\.jpg\|image\/jpeg\|true$/)
+    expect(shared[0][0]).toBe('planta-2d.png|image/png|true')
+    for (const f of shared[0].slice(1)) expect(f).toMatch(/^[a-z0-9-]+-\d\d\.jpg\|image\/jpeg\|true$/)
   })
 })

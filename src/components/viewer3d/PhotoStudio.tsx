@@ -1,6 +1,6 @@
 /**
- * "Tirar fotos": fotografa a casa por dentro (cada ambiente, de vários ângulos) e mostra a galeria.
- * Usa uma cena 3D própria, fora da tela, então não mexe na câmera nem nas opções do visualizador.
+ * "Tirar fotos": fotografa a planta 2D e a casa por dentro (cada ambiente, de vários ângulos) e
+ * mostra a galeria. Usa um desenho e uma cena 3D próprios, fora da tela, então não mexe na câmera nem nas opções do visualizador.
  * As fotos existem só enquanto a janela está aberta; quem quiser guardar baixa ou compartilha.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -9,19 +9,28 @@ import * as THREE from 'three'
 import { zipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import { ArrowLeft, Camera, ChevronLeft, ChevronRight, Download, Loader2, Share } from 'lucide-react'
 import { fileSlug } from '../../domain/exchange'
-import { interiorShots, PHOTO_EYE, PHOTO_LOOK, type PhotoShot } from '../../domain/photoShots'
+import { interiorShots, PHOTO_EYE, PHOTO_LOOK, planBounds, type PhotoShot } from '../../domain/photoShots'
 import type { Project } from '../../domain/schema'
 import { downloadBlob } from '../../store/projectActions'
 import { useProjectStore } from '../../store/projectStore'
 import { useUIStore } from '../../store/uiStore'
+import { PlanPhoto } from '../editor2d/PlanPhoto'
 import { Button, Dialog, cn } from '../ui/primitives'
 import { HouseScene } from './Viewer3D'
 
 const WIDTH = 1600
 const HEIGHT = 1200
 
+/** Grupo da planta 2D no filtro da galeria (os demais grupos são os ambientes). */
+const PLAN = 'planta'
+
 interface Photo {
-  shot: PhotoShot
+  id: string
+  /** Id do ambiente ou `PLAN`. */
+  group: string
+  title: string
+  /** Nome do arquivo, sem extensão. */
+  file: string
   blob: Blob
   url: string
 }
@@ -29,7 +38,7 @@ interface Photo {
 const noop = () => {}
 
 /** Dispara as fotos uma a uma na cena montada ao lado dele. */
-function Shooter({ shots, onPhoto, onDone, onError }: { shots: PhotoShot[]; onPhoto: (shot: PhotoShot, blob: Blob) => void; onDone: () => void; onError: () => void }) {
+function Shooter({ shots, onPhoto, onError }: { shots: PhotoShot[]; onPhoto: (shot: PhotoShot, blob: Blob) => void; onError: () => void }) {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   useEffect(() => {
@@ -59,25 +68,22 @@ function Shooter({ shots, onPhoto, onDone, onError }: { shots: PhotoShot[]; onPh
         if (!blob) return fail()
         onPhoto(shot, blob)
       }
-      onDone()
     })().catch(fail)
     return () => {
       cancelled = true
       canvas.removeEventListener('webglcontextlost', fail)
     }
-  }, [gl, scene, shots, onPhoto, onDone, onError])
+  }, [gl, scene, shots, onPhoto, onError])
   return null
 }
-
-const photoFileName = (p: PhotoShot) => `${fileSlug(p.roomName, 'ambiente')}-${String(p.index).padStart(2, '0')}.jpg`
 
 /** Nomes de arquivo sem repetição (dois ambientes podem ter o mesmo nome). */
 function namedPhotos(photos: Photo[]) {
   const used = new Set<string>()
   return photos.map((p) => {
-    const base = photoFileName(p.shot)
-    let name = base
-    for (let n = 2; used.has(name); n++) name = base.replace(/\.jpg$/, `-${n}.jpg`)
+    const ext = p.blob.type === 'image/png' ? 'png' : 'jpg'
+    let name = `${p.file}.${ext}`
+    for (let n = 2; used.has(name); n++) name = `${p.file}-${n}.${ext}`
     used.add(name)
     return { name, blob: p.blob }
   })
@@ -93,7 +99,7 @@ async function savePhotos(photos: Photo[], project: Project, share: boolean) {
   const files = namedPhotos(photos)
   if (share) {
     try {
-      await navigator.share({ files: files.map((f) => new File([f.blob], f.name, { type: 'image/jpeg' })) })
+      await navigator.share({ files: files.map((f) => new File([f.blob], f.name, { type: f.blob.type })) })
     } catch (e) {
       // Fechar a folha de compartilhar sem escolher nada não é erro.
       if (!(e instanceof DOMException && e.name === 'AbortError')) useUIStore.getState().toast('Não foi possível compartilhar as fotos. Tente salvar uma por vez.', 'erro')
@@ -114,8 +120,11 @@ export function PhotoStudio() {
   const shots = useMemo(() => interiorShots(project), [project])
   const share = useMemo(() => canShareFiles(), [])
   const [photos, setPhotos] = useState<Photo[]>([])
-  const [status, setStatus] = useState<'tirando' | 'pronto' | 'erro'>(shots.length ? 'tirando' : 'pronto')
-  const [roomId, setRoomId] = useState<string | null>(null)
+  const hasPlan = useMemo(() => planBounds(project) !== null, [project])
+  const total = shots.length + (hasPlan ? 1 : 0)
+  const [failed, setFailed] = useState(false)
+  const status = failed ? 'erro' : photos.length < total ? 'tirando' : 'pronto'
+  const [group, setGroup] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const urls = useRef<string[]>([])
 
@@ -127,20 +136,30 @@ export function PhotoStudio() {
     [],
   )
 
-  const onPhoto = useCallback((shot: PhotoShot, blob: Blob) => {
-    const url = URL.createObjectURL(blob)
-    urls.current.push(url)
-    setPhotos((ps) => [...ps.filter((p) => p.shot.id !== shot.id), { shot, blob, url }])
+  const addPhoto = useCallback((p: Omit<Photo, 'url'>) => {
+    const photo = { ...p, url: URL.createObjectURL(p.blob) }
+    urls.current.push(photo.url)
+    setPhotos((ps) => {
+      const rest = ps.filter((q) => q.id !== p.id)
+      // A planta abre a galeria, mesmo que fique pronta depois de alguma foto do 3D.
+      return p.group === PLAN ? [photo, ...rest] : [...rest, photo]
+    })
   }, [])
-  const onDone = useCallback(() => setStatus('pronto'), [])
-  const onError = useCallback(() => setStatus('erro'), [])
+  const onPlan = useCallback((blob: Blob) => addPhoto({ id: PLAN, group: PLAN, title: 'Planta 2D', file: 'planta-2d', blob }), [addPhoto])
+  const onPhoto = useCallback(
+    (s: PhotoShot, blob: Blob) =>
+      addPhoto({ id: s.id, group: s.roomId, title: `${s.roomName} · foto ${s.index}`, file: `${fileSlug(s.roomName, 'ambiente')}-${String(s.index).padStart(2, '0')}`, blob }),
+    [addPhoto],
+  )
+  const onError = useCallback(() => setFailed(true), [])
 
   const rooms = project.rooms.filter((r) => shots.some((s) => s.roomId === r.id))
   const skipped = project.rooms.filter((r) => r.visible && !rooms.includes(r))
-  const shown = roomId ? photos.filter((p) => p.shot.roomId === roomId) : photos
-  const openIndex = shown.findIndex((p) => p.shot.id === openId)
+  const groups = [{ id: null, name: 'Todas' }, ...(hasPlan ? [{ id: PLAN, name: 'Planta 2D' }] : []), ...rooms]
+  const shown = group ? photos.filter((p) => p.group === group) : photos
+  const openIndex = shown.findIndex((p) => p.id === openId)
   const current = openIndex >= 0 ? shown[openIndex] : null
-  const step = (d: number) => setOpenId(shown[(openIndex + d + shown.length) % shown.length].shot.id)
+  const step = (d: number) => setOpenId(shown[(openIndex + d + shown.length) % shown.length].id)
   const close = () => (current ? setOpenId(null) : useUIStore.getState().setDialog(null))
   const SaveIcon = share ? Share : Download
   const touch = 'max-md:h-11 max-md:px-4 max-md:text-[14px]'
@@ -150,15 +169,18 @@ export function PhotoStudio() {
       {status === 'tirando' && (
         <div className="pointer-events-none fixed left-0 top-0 h-0 w-0 overflow-hidden" aria-hidden>
           <div style={{ width: WIDTH, height: HEIGHT }}>
-            <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={1} frameloop="never" gl={{ antialias: true, preserveDrawingBuffer: true }}>
-              <color attach="background" args={['#dfe9f0']} />
-              <HouseScene project={project} showWalls showCeiling showFurniture onDragState={noop} />
-              <Shooter shots={shots} onPhoto={onPhoto} onDone={onDone} onError={onError} />
-            </Canvas>
+            {hasPlan && <PlanPhoto project={project} onPhoto={onPlan} onError={onError} />}
+            {shots.length > 0 && (
+              <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={1} frameloop="never" gl={{ antialias: true, preserveDrawingBuffer: true }}>
+                <color attach="background" args={['#dfe9f0']} />
+                <HouseScene project={project} showWalls showCeiling showFurniture onDragState={noop} />
+                <Shooter shots={shots} onPhoto={onPhoto} onError={onError} />
+              </Canvas>
+            )}
           </div>
         </div>
       )}
-      <Dialog open onClose={close} title={current ? `${current.shot.roomName} · foto ${current.shot.index}` : 'Fotos da casa por dentro'} width={1040} testId="photo-studio">
+      <Dialog open onClose={close} title={current ? current.title : 'Fotos da casa'} width={1040} testId="photo-studio">
         {current ? (
           <div
             className="flex flex-col gap-3"
@@ -167,7 +189,7 @@ export function PhotoStudio() {
               if (e.key === 'ArrowRight') step(1)
             }}
           >
-            <img src={current.url} alt={`${current.shot.roomName}, foto ${current.shot.index}`} className="max-h-[68vh] w-full rounded-lg bg-panel-2 object-contain" data-testid="photo-large" />
+            <img src={current.url} alt={current.title} className="max-h-[68vh] w-full rounded-lg bg-panel-2 object-contain" data-testid="photo-large" />
             <div className="flex flex-wrap items-center gap-2">
               <Button autoFocus className={touch} onClick={() => setOpenId(null)} data-testid="photo-back">
                 <ArrowLeft size={15} /> Todas as fotos
@@ -188,16 +210,16 @@ export function PhotoStudio() {
             <div className="flex flex-wrap items-center gap-2">
               <p className="flex items-center gap-2 text-[13px] text-muted" role="status" data-testid="photo-status">
                 {status === 'tirando' && <Loader2 size={15} className="animate-spin" />}
-                {status === 'tirando' && `Tirando fotos… ${photos.length} de ${shots.length}`}
-                {status === 'pronto' && (shots.length ? `${photos.length} fotos. Elas não ficam salvas no projeto: ${share ? 'salve' : 'baixe'} as que quiser guardar.` : 'Nenhum ambiente para fotografar. Desenhe um ambiente na planta e tente de novo.')}
-                {status === 'erro' && 'O 3D parou de responder antes de terminar as fotos.'}
+                {status === 'tirando' && `Tirando fotos… ${photos.length} de ${total}`}
+                {status === 'pronto' && (total ? `${total} ${total === 1 ? 'foto' : 'fotos'}. Elas não ficam salvas no projeto: ${share ? 'salve' : 'baixe'} as que quiser guardar.` : 'Nada para fotografar ainda. Desenhe a planta e tente de novo.')}
+                {status === 'erro' && 'Não foi possível terminar as fotos.'}
               </p>
               {status === 'erro' && (
                 <Button
                   className={touch}
                   onClick={() => {
                     setPhotos([])
-                    setStatus('tirando')
+                    setFailed(false)
                   }}
                 >
                   <Camera size={15} /> Tirar de novo
@@ -205,14 +227,14 @@ export function PhotoStudio() {
               )}
               {shown.length > 0 && (
                 <Button variant="accent" className={cn(touch, 'ml-auto')} disabled={status === 'tirando'} onClick={() => void savePhotos(shown, project, share)} data-testid="photos-save-all">
-                  <SaveIcon size={15} /> {share ? 'Salvar' : 'Baixar'} {roomId ? 'este ambiente' : 'todas'} ({shown.length})
+                  <SaveIcon size={15} /> {share ? 'Salvar' : 'Baixar'} {group ? 'estas' : 'todas'} ({shown.length})
                 </Button>
               )}
             </div>
-            {rooms.length > 1 && (
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por ambiente">
-                {[{ id: null, name: 'Casa toda' }, ...rooms].map((r) => (
-                  <Button key={r.id ?? 'todas'} className={touch} active={roomId === r.id} aria-pressed={roomId === r.id} onClick={() => setRoomId(r.id)} data-testid={`photo-room-${r.id ?? 'todas'}`}>
+            {groups.length > 2 && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar as fotos">
+                {groups.map((r) => (
+                  <Button key={r.id ?? 'todas'} className={touch} active={group === r.id} aria-pressed={group === r.id} onClick={() => setGroup(r.id)} data-testid={`photo-room-${r.id ?? 'todas'}`}>
                     {r.name}
                   </Button>
                 ))}
@@ -220,11 +242,9 @@ export function PhotoStudio() {
             )}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {shown.map((p) => (
-                <button key={p.shot.id} className="overflow-hidden rounded-lg border border-border text-left hover:border-accent" onClick={() => setOpenId(p.shot.id)} data-testid="photo-thumb">
-                  <img src={p.url} alt="" className="aspect-[4/3] w-full object-cover" />
-                  <span className="block truncate px-2 py-1 text-[12px]">
-                    {p.shot.roomName} · foto {p.shot.index}
-                  </span>
+                <button key={p.id} className="overflow-hidden rounded-lg border border-border text-left hover:border-accent" onClick={() => setOpenId(p.id)} data-testid="photo-thumb">
+                  <img src={p.url} alt="" className={cn('aspect-[4/3] w-full', p.group === PLAN ? 'bg-white object-contain' : 'object-cover')} />
+                  <span className="block truncate px-2 py-1 text-[12px]">{p.title}</span>
                 </button>
               ))}
             </div>

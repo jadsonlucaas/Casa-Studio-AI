@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { distance, itemWorldFootprint, pointInPolygon, pointToSegmentDistance } from '../../src/domain/geometry'
-import { interiorShots, PHOTO_EYE, roomShots } from '../../src/domain/photoShots'
+import { interiorShots, PHOTO_EYE, planBounds, roomShots } from '../../src/domain/photoShots'
 import { createResidenceProject } from '../../src/domain/seed'
 
 const p = createResidenceProject()
@@ -45,5 +45,17 @@ describe('Tirar fotos: posições de câmera', () => {
     expect(interiorShots({ ...p, rooms: p.rooms.map((r) => ({ ...r, visible: false })) })).toEqual([])
     const tiny = { ...L, polygon: [{ x: 0, y: 0 }, { x: 0.2, y: 0 }, { x: 0.2, y: 0.2 }, { x: 0, y: 0.2 }] }
     expect(roomShots({ ...p, walls: [], items: [], rooms: [tiny] }, tiny).length).toBeLessThanOrEqual(1)
+  })
+
+  it('a planta 2D enquadra paredes e o giro das portas; projeto vazio não tem planta', () => {
+    const b = planBounds(p)!
+    for (const w of p.walls) for (const q of [w.start, w.end]) expect(q.x >= b.minX && q.x <= b.maxX && q.y >= b.minY && q.y <= b.maxY).toBe(true)
+    const wall = { ...p.walls[0], start: { x: 0, y: 0 }, end: { x: 4, y: 0 }, thickness: 0.2 }
+    const door = { ...p.openings.find((o) => o.kind === 'door')!, wallId: wall.id, offset: 2, width: 0.8, visible: true }
+    const one = { ...p, walls: [wall], rooms: [], items: [], measurements: [] }
+    // Na tela, "left" abre para cima (y negativo) numa parede da esquerda para a direita.
+    expect(planBounds({ ...one, openings: [{ ...door, swing: 'left' }] })!.minY).toBeCloseTo(-0.9)
+    expect(planBounds({ ...one, openings: [{ ...door, swing: 'right' }] })!.maxY).toBeCloseTo(0.9)
+    expect(planBounds({ ...one, walls: [], openings: [] })).toBeNull()
   })
 })
